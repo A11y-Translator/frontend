@@ -16,10 +16,13 @@ import { SiteCapture, type SiteCaptureHandle } from '@/web/common/SiteCapture'
 import { IssueSidePanel } from '@/web/pages/issue/IssueSidePanel'
 import { CommentThread } from '@/web/pages/issue/CommentThread'
 import { ProgressMountain3D } from '@/web/common/ProgressMountain3D'
+import { embedHomeUrl, isEmbedded, notifyOreum } from '@/web/layout/embed'
 import back from '@/shared/assets/figma/chevron-left.svg'
 import refresh from '@/shared/assets/figma/refresh-white.svg'
 import pageIcon from '@/shared/assets/figma/page.svg'
 import './inspection-result.css'
+
+const embedHome = isEmbedded ? embedHomeUrl() : null
 
 export default function InspectionResultPage() {
   const { projectId = DEFAULT_PROJECT_ID } = useParams()
@@ -121,9 +124,18 @@ function InspectionResult({
   return (
     <div className="inspection-result">
       <section className="inspection-result__main" aria-label="검사 결과 화면">
-        <Link to="/" className="inspection-result__back">
-          <img src={back} alt="" width="16" height="16" />홈
-        </Link>
+        {/* Oreum 안에서는 "홈" = Oreum 메인보드 (바깥 창을 옮겨요) · 따로 열면 이 앱의 홈 */}
+        {isEmbedded ? (
+          embedHome && (
+            <a href={embedHome} target="_top" className="inspection-result__back">
+              <img src={back} alt="" width="16" height="16" />홈
+            </a>
+          )
+        ) : (
+          <Link to="/" className="inspection-result__back">
+            <img src={back} alt="" width="16" height="16" />홈
+          </Link>
+        )}
         <header className="inspection-result__header">
           <div>
             <div>
@@ -135,6 +147,15 @@ function InspectionResult({
             <p>
               {(inspection?.url ?? project?.url ?? SITE_URL).replace(/^https?:\/\//, '')} ·{' '}
               {inspection ? formatScannedAt(inspection.scannedAt) : SCAN.scannedAt} 검사
+              {/* Oreum 안에서는 이 프로젝트의 검사 주소를 바꿀 수 있어요 (Oreum 이 주소 넣는 칸을 다시 보여 줌) */}
+              {isEmbedded && (
+                <>
+                  {' · '}
+                  <button type="button" className="inspection-change-url" onClick={() => notifyOreum({ type: 'oreum:a11y-change-url' })}>
+                    주소 바꾸기
+                  </button>
+                </>
+              )}
             </p>
           </div>
           <button
@@ -147,6 +168,8 @@ function InspectionResult({
             {rechecking ? '검사 중…' : '재검사'}
           </button>
         </header>
+        {/* 프로젝트 진행도(3D 산)는 Oreum 안에서는 빼요 — Oreum 은 메인보드 · 루트에 원정대 산길이 따로 있어요 (Figma 최종 · 수정) */}
+        {!isEmbedded && (
         <section aria-labelledby="project-progress-title" className="rounded-2xl bg-white px-6 py-4">
           <div className="flex items-center justify-between gap-3">
             <h2 id="project-progress-title" className="text-base font-semibold">
@@ -194,6 +217,7 @@ function InspectionResult({
             </div>
           )}
         </section>
+        )}
         <div className="inspection-result__toolbar">
           <label className="inspection-page-select">
             <img src={pageIcon} alt="" width="16" height="16" />

@@ -7,6 +7,7 @@ import ProjectEmptyPage from '@/web/pages/home/ProjectEmptyPage'
 import ProjectListPage from '@/web/pages/projects/ProjectListPage'
 import InspectionResultPage from '@/web/pages/inspection/InspectionResultPage'
 import IssueDetailPage from '@/web/pages/issue/IssueDetailPage'
+import EmbedInspectPage from '@/web/pages/inspection/EmbedInspectPage'
 import TodoPage from '@/web/pages/todo/TodoPage'
 import VersionReportPage from '@/web/pages/report/VersionReportPage'
 import TeamMembersPage from '@/web/pages/members/TeamMembersPage'
@@ -25,6 +26,8 @@ export const router = createBrowserRouter([
       { path: '/projects', element: <ProjectListPage /> },
       { path: '/projects/new', element: <ProjectEmptyPage /> },
       { path: '/projects/:projectId/inspection', element: <InspectionResultPage /> },
+      // Oreum 안에서만: 프로젝트 검사 주소로 실제 검사 → 결과 화면으로 (pages/inspection/EmbedInspectPage.tsx)
+      { path: '/embed/inspect', element: <EmbedInspectPage /> },
       { path: '/issues/:issueId', element: <IssueDetailPage /> },
       { path: '/todo', element: <Navigate to="/todo/mine" replace /> },
       { path: '/todo/:tab', element: <TodoPage /> },
