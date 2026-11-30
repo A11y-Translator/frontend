@@ -23,6 +23,8 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   from: RoleId
+  /** "누구에게"를 처음부터 골라 둘 역할 (다른 역할의 방에서 그 역할에게 요청할 때) */
+  defaultTo?: RoleId
   onSent: (request: SentRequest) => void
   mode?: 'request' | 'handoff'
   preset?: { need: string; links: string[] }
@@ -41,7 +43,7 @@ const ROLE_IDS = Object.keys(ROLE) as RoleId[]
 // "11/21" 처럼 날짜가 들어 있는지만 확인
 const HAS_DATE = /\d{1,2}\s*\/\s*\d{1,2}/
 
-export function RequestSendDialog({ open, onOpenChange, from, onSent, mode = 'request', preset, onCloseAutoFocus }: Props) {
+export function RequestSendDialog({ open, onOpenChange, from, defaultTo, onSent, mode = 'request', preset, onCloseAutoFocus }: Props) {
   const id = useId()
   const copy = COPY[mode]
   const targets = ROLE_IDS.filter((r) => r !== from)
@@ -53,7 +55,7 @@ export function RequestSendDialog({ open, onOpenChange, from, onSent, mode = 're
         ? SEND.filled
         : null
 
-  const [to, setTo] = useState<RoleId>(targets[0])
+  const [to, setTo] = useState<RoleId>(defaultTo && targets.includes(defaultTo) ? defaultTo : targets[0])
   const [need, setNeed] = useState(filled?.need ?? '')
   const [dueMode, setDueMode] = useState<DueMode>(filled?.dueMode ?? 'custom')
   const [due, setDue] = useState(filled?.due ?? '')

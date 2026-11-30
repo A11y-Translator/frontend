@@ -38,6 +38,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router-dom'
 import { ROLE, type RoleId } from '@/data/mock'
+import { useSession } from '@/data/sessionStore'
 import { AttachmentView, HandoffBadge } from './RoomAttachments'
 import type { EventItem, FeedItem, HandoffAttachment, MessageItem } from './roomData'
 
@@ -109,6 +110,8 @@ export interface RoomFeedProps {
   gapClass?: string
   children?: ReactNode
   handoff?: RoomHandoff
+  /** 역할 방이면 그 역할. 내 역할과 다르면 대화는 막고 "요청 보내기"만 열어 둬요 (전체 방은 비워 둠 → 누구나 대화) */
+  room?: RoleId
 }
 
 /** 대화 → 카드 전환 (기획안 §7-3): 링크가 있는 메시지에서 '넘겨주기' */
@@ -136,8 +139,11 @@ function handoffLink(item: MessageItem): HandoffLink | null {
   return null
 }
 
-export function RoomFeed({ label, items, composer, live = '', density = 'cozy', showRoomChip = false, gapClass, children, handoff }: RoomFeedProps) {
+export function RoomFeed({ label, items, composer, live = '', density = 'cozy', showRoomChip = false, gapClass, children, handoff, room }: RoomFeedProps) {
   const compact = density === 'compact'
+  const me = useSession()?.user.role
+  // 다른 역할의 방: 읽기만 · 대화 대신 요청 (내 방이 아니면 넘겨주기 버튼도 숨김)
+  const locked = !!room && !!me && me !== room
   const scroller = useRef<HTMLDivElement>(null)
   const count = useRef(items.length)
 
@@ -169,7 +175,7 @@ export function RoomFeed({ label, items, composer, live = '', density = 'cozy', 
                   {item.label}
                 </li>
               ) : item.kind === 'message' ? (
-                <MessageRow key={item.id} item={item} compact={compact} showRoomChip={showRoomChip} handoff={handoff} />
+                <MessageRow key={item.id} item={item} compact={compact} showRoomChip={showRoomChip} handoff={locked ? undefined : handoff} />
               ) : (
                 <EventRow key={item.id} item={item} />
               ),
@@ -177,7 +183,7 @@ export function RoomFeed({ label, items, composer, live = '', density = 'cozy', 
           </ol>
         )}
       </div>
-      <Composer {...composer} />
+      {locked && room && me ? <ReadOnlyBar room={room} me={me} /> : <Composer {...composer} />}
       <p role="status" aria-live="polite" className="sr-only">
         {live}
       </p>
@@ -274,6 +280,38 @@ export function EventRow({ item }: { item: EventItem }) {
         <p className={cls}>{body}</p>
       )}
     </li>
+  )
+}
+
+/* ───────── 다른 역할의 방: 대화 대신 요청 ───────── */
+
+/** 방 제목 줄 "요청 보내기" 주소: 내 방이면 그 방에서 다른 역할에게, 다른 역할의 방이면 그 역할에게 (모달은 지금 방 위에) */
+export function useRequestHref(room: RoleId) {
+  const me = useSession()?.user.role
+  return !me || me === room ? `/requests/new?room=${room}` : `/requests/new?room=${me}&to=${room}&on=${room}`
+}
+
+/** 입력칸 자리에 놓는 안내 줄 — 이 방 역할에게 요청 보내기 (요청하기 모달은 지금 방 위에 열려요) */
+function ReadOnlyBar({ room, me }: { room: RoleId; me: RoleId }) {
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line bg-fill py-2.5 pr-2.5 pl-3">
+      <p className="flex min-w-0 items-center gap-2 text-[13px] leading-normal text-muted">
+        <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" className="shrink-0">
+          <rect x="2.5" y="6.2" width="9" height="6" rx="1.5" />
+          <path d="M4.6 6.2V4.6a2.4 2.4 0 0 1 4.8 0v1.6" />
+        </svg>
+        <span>
+          {ROLE[room].label} 방은 {ROLE[room].label} 역할만 대화할 수 있어요. 필요한 게 있으면 요청을 보내 주세요.
+          <span className="sr-only"> (나는 {ROLE[me].label} 역할)</span>
+        </span>
+      </p>
+      <Link
+        to={`/requests/new?room=${me}&to=${room}&on=${room}`}
+        className="shrink-0 rounded-[15px] bg-primary px-3.5 py-[7px] text-[13px] leading-normal font-semibold whitespace-nowrap text-on-primary transition hover:brightness-105"
+      >
+        {ROLE[room].label}에 요청 보내기
+      </Link>
+    </div>
   )
 }
 

@@ -10,10 +10,9 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '@/api'
 import { errorMessage } from '@/api/http'
 import type { PlanFile, PlanSource } from '@/api/types'
-import planDoc from '@/assets/plan-doc.png'
-import { PROJECT } from '@/data/mock'
-import { deadlineText, isRouteFor, recommendRoute, updatePlan, usePlan, type PlanRole } from '@/data/planStore'
+import { MAX_HOURS, deadlineInHours, deadlineText, isRouteFor, recommendRoute, updatePlan, usePlan, type PlanRole } from '@/data/planStore'
 import { Card, GlassPanel, PageHeader, PrimaryButton, RoleChip, RoleDot, Segmented } from '@/ui'
+import { DeadlineFields } from './DeadlinePicker'
 import { StartTopBar } from './StartTopBar'
 import { useToast } from '@/ui/toast'
 
@@ -54,7 +53,8 @@ export function StartPage() {
   const fileRef = useRef<HTMLInputElement>(null)
 
   const [source, setSource] = useState<Source>('file')
-  const [file, setFile] = useState<PickedFile>(PROJECT.planFile)
+  // 처음에는 기획안이 비어 있어요 → 오른쪽 문서 칸에 "아직 기획 문서가 없어요"
+  const [file, setFile] = useState<PickedFile | null>(null)
   const [link, setLink] = useState('')
   const [text, setText] = useState('')
   const [error, setError] = useState('')
@@ -64,10 +64,9 @@ export function StartPage() {
   const uploaded = useRef<PlanFile | null>(null)
 
   // 임시 주소는 다 쓰면 정리
-  useEffect(() => () => void (file.url && URL.revokeObjectURL(file.url)), [file.url])
+  useEffect(() => () => void (file?.url && URL.revokeObjectURL(file.url)), [file?.url])
 
-  const left = deadline.daysLeft
-  const ext = (file.name.split('.').pop() ?? 'FILE').toUpperCase().slice(0, 4)
+  const ext = file ? (file.name.split('.').pop() ?? 'FILE').toUpperCase().slice(0, 4) : ''
   const totalPeople = plan.roles.reduce((n, r) => n + r.people, 0)
 
   const pickFile = async (f: File) => {
@@ -88,17 +87,31 @@ export function StartPage() {
     if (rawFile.current && !uploaded.current) {
       const saved = await api.files.uploadPlan(rawFile.current)
       uploaded.current = saved
-      if (saved.pages !== null) setFile((cur) => ({ ...cur, pages: saved.pages }))
+      if (saved.pages !== null) setFile((cur) => (cur ? { ...cur, pages: saved.pages } : cur))
     }
-    return { type: 'file', name: file.name, ...(uploaded.current ? { fileId: uploaded.current.id } : {}) }
+    return { type: 'file', name: file?.name ?? '', ...(uploaded.current ? { fileId: uploaded.current.id } : {}) }
+  }
+
+  /** 기획 문서 "편집": 글로 고칠 수 없는 기획안(PDF · 이미지 · 링크 · 비어 있음)은 '직접 입력'으로 바꿔서 이어 적어요 */
+  const startEditing = () => {
+    if (source === 'text' || (source === 'file' && file?.kind === 'text')) return
+    const seed = source === 'link' && link.trim() ? `참고 링크: ${link.trim()}\n\n` : ''
+    setText((cur) => cur || seed)
+    setSource('text')
+    if (source === 'link' ? link.trim() : file) toast("기획 문서를 고칠 수 있게 '직접 입력'으로 바꿨어요")
   }
 
   const submit = async () => {
     if (busy) return
-    // 간단한 확인: 날짜가 지났거나 기획안이 비어 있으면 알려 줌
-    if (left === null) return setError('마감 날짜를 골라 주세요.')
-    if (left < 0) return setError('마감일이 이미 지났어요. 오늘 이후 날짜로 골라 주세요.')
+    // 간단한 확인: 마감이 지났거나 기획안이 비어 있으면 알려 줌
+    if (plan.unit === 'day') {
+      if (deadline.daysLeft === null) return setError('마감 날짜를 골라 주세요.')
+      if (deadline.daysLeft < 0) return setError('마감일이 이미 지났어요. 오늘 이후 날짜로 골라 주세요.')
+    } else if (deadline.hoursLeft === null || deadline.hoursLeft <= 0) {
+      return setError('마감 시간이 지났어요. 남은 시간을 다시 넣어 주세요.')
+    }
     if (totalPeople === 0) return setError('역할에 사람이 한 명 이상 있어야 해요.')
+    if (source === 'file' && !file) return setError('기획안 파일을 올리거나, 링크 · 직접 입력으로 넣어 주세요.')
     if (source === 'link' && !/^https?:\/\/\S+\.\S+/.test(link.trim())) return setError('기획안 링크를 https:// 로 시작하는 주소로 넣어 주세요.')
     if (source === 'text' && text.trim().length < 10) return setError('기획 내용을 10자 이상 적어 주세요.')
     setError('')
@@ -143,25 +156,20 @@ export function StartPage() {
 
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-[13px] font-semibold text-ink">최종 마감</h3>
-              <Segmented label="마감 단위" options={UNITS} value={plan.unit} onChange={(unit) => updatePlan({ unit })} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {/* 피그마처럼 "2026. 12. 03 (목)" 으로 보여 주고, 누르면 브라우저 날짜 고르기가 열려요 */}
-              <PickerField label="마감 날짜" type="date" value={plan.date} onChange={(date) => updatePlan({ date })} display={deadline.long} className="text-sm font-medium" />
-              <PickerField
-                label="마감 시각"
-                type="time"
-                value={plan.time}
-                onChange={(time) => updatePlan({ time })}
-                display={plan.time}
-                disabled={plan.unit === 'day'}
-                hint={plan.unit === 'day' ? '시간 단위를 고르면 시각을 바꿀 수 있어요' : undefined}
-                className={`font-mono text-[13px] font-medium ${plan.unit === 'day' ? 'text-muted' : ''}`}
+              <Segmented
+                label="마감 단위"
+                options={UNITS}
+                value={plan.unit}
+                onChange={(unit) => {
+                  if (unit === plan.unit) return
+                  // 시간 단위로 바꾸면 지금 남은 시간(없으면 48시간)으로 시작
+                  const h = deadline.hoursLeft
+                  updatePlan(unit === 'hour' ? { unit, ...deadlineInHours(plan.hours ?? (h && h > 0 ? Math.min(h, MAX_HOURS) : 48)) } : { unit })
+                }}
               />
-              <p className={`text-[13px] font-semibold ${left !== null && left < 0 ? 'text-blocked' : 'text-role-front'}`} aria-live="polite">
-                {left === null ? '날짜를 골라 주세요' : left > 0 ? `${left}일 남음` : left === 0 ? '오늘 마감' : `${-left}일 지남`}
-              </p>
             </div>
+            {/* 일 단위: 날짜(달력) · 시각 모두 바꿀 수 있어요 / 시간 단위: 몇 시간 남았는지만 넣어요 */}
+            <DeadlineFields plan={plan} />
 
             <h3 className="text-[13px] font-semibold text-ink">
               역할 <span className="sr-only">(모두 {totalPeople}명)</span>
@@ -187,13 +195,17 @@ export function StartPage() {
 
             {source === 'file' && (
               <div className="flex items-center justify-between gap-3 rounded-[10px] border border-line px-3.5 py-3">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="shrink-0 rounded-md bg-ink px-1.5 py-[3px] font-mono text-[10px] leading-none font-semibold tracking-[0.4px] text-canvas">{ext}</span>
-                  <span className="truncate text-sm font-medium text-ink">{file.name}</span>
-                  {file.pages !== null && <span className="shrink-0 text-xs text-muted">{file.pages}쪽</span>}
-                </div>
+                {file ? (
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="shrink-0 rounded-md bg-ink px-1.5 py-[3px] font-mono text-[10px] leading-none font-semibold tracking-[0.4px] text-canvas">{ext}</span>
+                    <span className="truncate text-sm font-medium text-ink">{file.name}</span>
+                    {file.pages !== null && <span className="shrink-0 text-xs text-muted">{file.pages}쪽</span>}
+                  </div>
+                ) : (
+                  <span className="min-w-0 text-sm text-muted">PDF · 이미지 · 텍스트(.md, .txt) 파일을 올려 주세요</span>
+                )}
                 <button type="button" onClick={() => fileRef.current?.click()} className="shrink-0 text-xs font-medium text-muted hover:text-ink">
-                  바꾸기
+                  {file ? '바꾸기' : '파일 올리기'}
                 </button>
                 <input
                   ref={fileRef}
@@ -270,7 +282,16 @@ export function StartPage() {
       </div>
 
       {/* 오른쪽: 기획 문서 */}
-      <PlanDocument source={source} file={file} link={link} text={text} onText={setText} />
+      <PlanDocument
+        source={source}
+        file={file}
+        link={link}
+        text={text}
+        onText={setText}
+        onFileText={(t) => setFile((cur) => (cur ? { ...cur, text: t } : cur))}
+        onStartEdit={startEditing}
+        onPickFile={() => fileRef.current?.click()}
+      />
     </div>
   )
 }
@@ -353,57 +374,36 @@ function AddRole() {
   )
 }
 
-/** 날짜·시각 칸: 보이는 글자는 피그마 형식, 실제 입력은 브라우저 기본 고르기(input type=date/time) */
-function PickerField({
-  label,
-  type,
-  value,
-  onChange,
-  display,
-  disabled,
-  hint,
-  className = '',
+/** 오른쪽 문서 패널: 고른 기획안(파일·링크·직접 입력)에 따라 미리보기가 바뀌어요.
+ *  - 아무것도 넣지 않았으면 "아직 기획 문서가 없어요" 안내
+ *  - "편집"은 언제나 할 수 있어요: 직접 입력 · 텍스트 파일은 그 글을 바로 고치고,
+ *    PDF · 이미지 · 링크처럼 글로 고칠 수 없는 건 '직접 입력'으로 바꿔서 이어 적어요 (onStartEdit) */
+function PlanDocument({
+  source,
+  file,
+  link,
+  text,
+  onText,
+  onFileText,
+  onStartEdit,
+  onPickFile,
 }: {
-  label: string
-  type: 'date' | 'time'
-  value: string
-  onChange: (v: string) => void
-  display: string
-  disabled?: boolean
-  hint?: string
-  className?: string
+  source: Source
+  file: PickedFile | null
+  link: string
+  text: string
+  onText: (t: string) => void
+  onFileText: (t: string) => void
+  onStartEdit: () => void
+  onPickFile: () => void
 }) {
-  const ref = useRef<HTMLInputElement>(null)
-  return (
-    <span className={`relative inline-flex rounded-[10px] border border-line text-ink focus-within:border-summit ${className}`} title={hint}>
-      <span aria-hidden className="px-3.5 py-[11px] leading-none whitespace-nowrap">
-        {display}
-      </span>
-      <input
-        ref={ref}
-        type={type}
-        aria-label={label}
-        value={value}
-        disabled={disabled}
-        onChange={(e) => e.target.value && onChange(e.target.value)}
-        onClick={() => {
-          try {
-            ref.current?.showPicker()
-          } catch {
-            /* showPicker 를 지원하지 않는 브라우저는 기본 동작 그대로 */
-          }
-        }}
-        className="absolute inset-0 size-full cursor-pointer rounded-[10px] opacity-0 [color-scheme:dark] disabled:cursor-default"
-      />
-    </span>
-  )
-}
-
-/** 오른쪽 문서 패널: 고른 기획안(파일·링크·직접 입력)에 따라 미리보기가 바뀌어요 */
-function PlanDocument({ source, file, link, text, onText }: { source: Source; file: PickedFile; link: string; text: string; onText: (t: string) => void }) {
   const [mode, setMode] = useState<(typeof MODES)[number]['value']>('view')
-  const toast = useToast()
-  const editable = source === 'text'
+  const editsFile = source === 'file' && file?.kind === 'text'
+  const empty = source === 'text' ? !text.trim() : source === 'link' ? !link.trim() : !file
+  const startEdit = () => {
+    onStartEdit()
+    setMode('edit')
+  }
 
   return (
     <GlassPanel className="flex h-[clamp(480px,calc(100dvh-108px),792px)] min-w-0 flex-col items-center gap-3.5 overflow-hidden px-[22px] pt-[22px]">
@@ -411,59 +411,65 @@ function PlanDocument({ source, file, link, text, onText }: { source: Source; fi
         <h2 className="text-base font-bold text-ink">기획 문서</h2>
       </div>
       <div className="flex w-full items-center justify-between">
-        <Segmented
-          label="문서 보기 방식"
-          options={MODES}
-          value={editable ? mode : 'view'}
-          onChange={(v) => {
-            if (v === 'edit' && !editable) toast("편집은 기획안을 '직접 입력'으로 넣었을 때 할 수 있어요")
-            else setMode(v)
-          }}
-        />
+        <Segmented label="문서 보기 방식" options={MODES} value={mode} onChange={(v) => (v === 'edit' ? startEdit() : setMode('view'))} />
       </div>
 
       {/* 문서는 패널 안에서만 스크롤 */}
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- 스크롤 영역은 키보드로 스크롤할 수 있어야 해요 */}
-      <div className="min-h-0 w-full flex-1 overflow-y-auto pb-[18px]" tabIndex={0} role="region" aria-label="기획 문서 미리보기">
-        {source === 'text' ? (
-          mode === 'edit' ? (
-            <label className="block h-full">
-              <span className="sr-only">기획 문서 편집</span>
-              <textarea value={text} onChange={(e) => onText(e.target.value)} placeholder="기획 내용을 적어 주세요" className="size-full min-h-[320px] resize-none rounded-[10px] bg-white p-6 text-sm leading-relaxed text-ink outline-none" />
-            </label>
-          ) : (
-            <Paper>{text.trim() || '왼쪽 "직접 입력" 칸이나 위의 "편집"에서 기획 내용을 적으면 여기에 보여요.'}</Paper>
-          )
+      <div className="min-h-0 w-full flex-1 overflow-y-auto pb-[18px]" tabIndex={0} role="region" aria-label={mode === 'edit' ? '기획 문서 편집' : '기획 문서 미리보기'}>
+        {mode === 'edit' ? (
+          <label className="block h-full">
+            <span className="sr-only">기획 문서 편집</span>
+            <textarea
+              value={editsFile ? (file?.text ?? '') : text}
+              onChange={(e) => (editsFile ? onFileText(e.target.value) : onText(e.target.value))}
+              placeholder={'기획 내용을 적어 주세요\n\n예) 1. 한 줄 정의  2. 문제  3. 대상 사용자  4. 핵심 기능'}
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- "편집"을 누른 바로 그 자리에서 이어 적도록
+              autoFocus
+              className="size-full min-h-[320px] resize-none rounded-[10px] bg-white p-6 text-sm leading-relaxed text-ink outline-none placeholder:text-muted"
+            />
+          </label>
+        ) : empty ? (
+          <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-3 rounded-[10px] border border-dashed border-line px-6 text-center">
+            <svg aria-hidden width="40" height="48" viewBox="0 0 40 48" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" className="text-muted/60">
+              <path d="M6 3h19l9 9v31a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+              <path d="M25 3v9h9M11 22h18M11 29h18M11 36h11" strokeLinecap="round" />
+            </svg>
+            <p className="text-base font-bold text-ink">아직 기획 문서가 없어요</p>
+            <p className="text-[13px] leading-relaxed text-muted">
+              왼쪽에서 기획안 파일 · 링크를 넣거나,
+              <br />
+              "편집"을 눌러 여기에 바로 적어 보세요.
+            </p>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+              {source === 'file' && (
+                <button type="button" onClick={onPickFile} className="rounded-full border border-line bg-surface px-4 py-2 text-[13px] font-semibold text-ink hover:bg-fill-2">
+                  파일 올리기
+                </button>
+              )}
+              <button type="button" onClick={startEdit} className="rounded-full bg-primary px-4 py-2 text-[13px] font-semibold text-on-primary hover:brightness-125">
+                바로 적기
+              </button>
+            </div>
+          </div>
+        ) : source === 'text' ? (
+          <Paper>{text}</Paper>
         ) : source === 'link' ? (
           <Paper>
-            {link.trim() ? (
-              <>
-                링크로 연결한 기획안이에요.{'\n\n'}
-                <a href={link} target="_blank" rel="noreferrer noopener" className="font-semibold break-all text-[#2f5fd0] underline">
-                  {link}
-                </a>
-                {'\n\n'}새 창에서 열어 볼 수 있어요. (문서 내용 불러오기는 서버 연결 뒤에 가능)
-              </>
-            ) : (
-              '왼쪽에 기획안 링크를 붙여 넣어 주세요.'
-            )}
+            링크로 연결한 기획안이에요.{'\n\n'}
+            <a href={link} target="_blank" rel="noreferrer noopener" className="font-semibold break-all text-[#2f5fd0] underline">
+              {link}
+            </a>
+            {'\n\n'}새 창에서 열어 볼 수 있어요. (문서 내용 불러오기는 서버 연결 뒤에 가능 · "편집"으로 내용을 직접 적을 수 있어요)
           </Paper>
-        ) : file.kind === 'pdf' && file.url ? (
+        ) : file?.kind === 'pdf' && file.url ? (
           <iframe src={file.url} title={`${file.name} 미리보기`} className="h-full min-h-[480px] w-full rounded-[10px] bg-white" />
-        ) : file.kind === 'image' && file.url ? (
+        ) : file?.kind === 'image' && file.url ? (
           <img src={file.url} alt={`${file.name} 미리보기`} className="mx-auto h-auto w-full max-w-[539px] rounded-[10px]" />
-        ) : file.kind === 'text' ? (
+        ) : file?.kind === 'text' ? (
           <Paper>{file.text}</Paper>
-        ) : file.kind === 'other' ? (
-          <Paper>{`${file.name}\n\n이 형식은 미리보기를 지원하지 않아요. (PDF · 이미지 · 텍스트 파일은 바로 볼 수 있어요)`}</Paper>
         ) : (
-          <img
-            src={planDoc}
-            alt="역할별 협업 웹 기획안 (서비스명 미정) 문서. 1. 한 줄 정의, 2. 문제, 3. 대상 사용자, 4. 핵심 개념 순서로 이어집니다."
-            width={539}
-            height={909}
-            className="mx-auto h-auto w-full max-w-[539px] rounded-[10px]"
-          />
+          <Paper>{`${file?.name ?? ''}\n\n이 형식은 미리보기를 지원하지 않아요. (PDF · 이미지 · 텍스트 파일은 바로 볼 수 있어요)`}</Paper>
         )}
       </div>
     </GlassPanel>

@@ -1,7 +1,7 @@
 // 버전 비교 두 화면(기본 07 · 심플 07-2)이 함께 쓰는 부품:
 // 머리줄(방 이름 · 대화/버전 비교 탭 · 기본/심플 전환 · GitHub 상태), 휴대폰 미리보기, 바뀐 곳 점선 · 코멘트 핀.
 import type { MouseEvent, ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import dotGithub from '@/assets/compare/dot-github.svg'
 import dotRoom from '@/assets/compare/dot-room.svg'
 import wfBell from '@/assets/compare/wf-bell.svg'
@@ -15,14 +15,20 @@ export type Tone = 'basic' | 'simple'
 
 /* ───────────── 머리줄 + 바깥 여백 ───────────── */
 
-const VARIANTS = [
-  { id: 'basic', label: '기본', to: '/rooms/front/compare' },
-  { id: 'simple', label: '심플', to: '/rooms/front/compare-simple' },
-] as const
+// 같은 화면이 두 곳에 있어요: 프론트 방의 "버전 비교" 탭(/rooms/front/compare) · 사이드바 도구 › 버전 비교(/tools/compare)
+// 지금 들어온 곳 기준으로 기본/심플 전환 주소를 만들어서, 도구에서 열었으면 도구 안에 머물러요
+function variantsFor(pathname: string) {
+  const base = pathname.startsWith('/tools') ? '/tools/compare' : '/rooms/front/compare'
+  return [
+    { id: 'basic', label: '기본', to: base },
+    { id: 'simple', label: '심플', to: `${base}-simple` },
+  ] as const
+}
 
 export function CompareShell({ variant, children }: { variant: Tone; children: ReactNode }) {
   const soon = useSoon()
   const simple = variant === 'simple'
+  const VARIANTS = variantsFor(useLocation().pathname)
   return (
     <div className="flex min-h-full w-full flex-col px-(--gutter) pt-(--page-top) pb-6">
       <header className="flex min-h-[31px] flex-wrap items-center gap-x-2.5 gap-y-3">

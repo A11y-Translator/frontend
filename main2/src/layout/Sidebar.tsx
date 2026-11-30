@@ -10,7 +10,7 @@
 // 팀 스페이스 이름 · 맨 아래 내 이름을 누르면 작은 메뉴가 열려요 (Radix DropdownMenu — 방향키 · Enter · Esc)
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import type { ReactNode, Ref } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { ROLE, ROOMS } from '@/data/mock'
 import { useUnreadCount } from '@/data/notificationStore'
 import { isOpen, useRequests } from '@/data/requestStore'
@@ -83,8 +83,36 @@ const MAIN_MENU = [
   { to: '/notifications', label: '알림', icon: iconBell },
 ] as const
 
+/** 도구: 웹 접근성 검사 · 버전 비교 · 상태 (Figma 최종 12 · 12-2) */
+const TOOLS: { to: string; label: string; icon: ReactNode; end?: boolean; also?: string[] }[] = [
+  { to: '/a11y', label: '웹 접근성 검사', icon: <img src={iconA11y} alt="" width={12} height={12} className="shrink-0" /> },
+  {
+    to: '/tools/compare',
+    label: '버전 비교',
+    end: true,
+    also: ['/tools/compare-simple'],
+    icon: (
+      <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" className="shrink-0 opacity-80">
+        <rect x="0.9" y="1.4" width="4.2" height="9.2" rx="1" />
+        <rect x="6.9" y="1.4" width="4.2" height="9.2" rx="1" />
+      </svg>
+    ),
+  },
+  {
+    to: '/tools/compare/states',
+    label: '상태',
+    icon: (
+      <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" className="shrink-0 opacity-80">
+        <circle cx="6" cy="6" r="4.9" />
+        <path d="M6 3.4V6.2l1.8 1.1" />
+      </svg>
+    ),
+  },
+]
+
 export function Sidebar({ collapsed = false, onClose, width, animate = true, ref }: SidebarProps) {
   const drawer = !!onClose
+  const location = useLocation()
   const toast = useToast()
   const user = useSession()?.user
   const workspace = useWorkspace()
@@ -225,14 +253,22 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
       <div className="w-full">
         <SectionLabel collapsed={collapsed}>도구</SectionLabel>
         <ul className={`flex flex-col gap-1 ${collapsed ? 'items-center' : ''}`}>
-          <li>
-            <NavLink to="/a11y" onClick={onClose} title={collapsed ? '웹 접근성 검사' : undefined} className={({ isActive }) => rowClass(collapsed, isActive)}>
-              <span className={`flex items-center ${collapsed ? '' : 'gap-2.5'}`}>
-                <img src={iconA11y} alt="" width={12} height={12} className="shrink-0" />
-                {collapsed ? <span className="sr-only">웹 접근성 검사</span> : '웹 접근성 검사'}
-              </span>
-            </NavLink>
-          </li>
+          {TOOLS.map((t) => (
+            <li key={t.to}>
+              <NavLink
+                to={t.to}
+                end={t.end}
+                onClick={onClose}
+                title={collapsed ? t.label : undefined}
+                className={({ isActive }) => rowClass(collapsed, isActive || t.also?.some((p) => location.pathname.startsWith(p)) === true)}
+              >
+                <span className={`flex items-center ${collapsed ? '' : 'gap-2.5'}`}>
+                  {t.icon}
+                  {collapsed ? <span className="sr-only">{t.label}</span> : t.label}
+                </span>
+              </NavLink>
+            </li>
+          ))}
         </ul>
       </div>
 

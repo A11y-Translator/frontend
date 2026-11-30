@@ -4,7 +4,7 @@ import titleDot from '@/assets/rooms/title-dot-design.svg'
 import { useSoon } from '@/ui/toast'
 import { SourceChip } from './RoomAttachments'
 import { Link } from 'react-router-dom'
-import { REQUEST_ENTRY, RoomFeed, RoomShell } from './RoomShell'
+import { REQUEST_ENTRY, RoomFeed, RoomShell, useRequestHref } from './RoomShell'
 import { FlowGroup, PanelToggle, SidePanel } from './RoomSidePanel'
 import { DESIGN_ROOM, type FigmaAttachment } from './roomData'
 import { useRoomFeed } from './useRoomFeed'
@@ -20,6 +20,7 @@ export function DesignRoomPage() {
   // 현재 흐름: 넘겨주기 카드 저장소에서 (기획안 §7-3)
   const flows = useRoomFlows('design')
   const handoff = useRoomHandoff('design', feed)
+  const requestHref = useRequestHref('design')
 
   // "링크/파일 보기": 대화에 올라온 Figma 링크만 모아 보기 (피그마에 이 상태의 그림은 없어 같은 행 모양으로 구성)
   const files = feed.items.flatMap((item) => (item.kind === 'message' ? (item.attachments ?? []).filter((a): a is FigmaAttachment => a.type === 'figma') : []))
@@ -31,13 +32,14 @@ export function DesignRoomPage() {
       icon={<img src={titleDot} alt="" className="size-[7px] shrink-0" />}
       // 피그마 방 화면에는 없는 버튼 — 06 요청 보내기 모달로 들어가는 길
       headerExtra={
-        <Link to="/requests/new?room=design" className={`ml-auto ${REQUEST_ENTRY}`}>
+        <Link to={requestHref} className={`ml-auto ${REQUEST_ENTRY}`}>
           요청 보내기
         </Link>
       }
       feed={
         <RoomFeed
           label="디자인 방 대화"
+          room="design"
           items={feed.items}
           live={feed.live}
           gapClass="gap-6"

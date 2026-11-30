@@ -1,7 +1,8 @@
 // 07 프론트 방 · 버전 비교 (기본): 버전 바 + 나란히/겹쳐 보기 + 코멘트(답글 · 해결 · 넘겨주기).
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { EmptyState, ErrorState, LoadingState } from '@/pages/rooms/RoomStates'
 import dotCurrent from '@/assets/compare/dot-current.svg'
 import dotDev from '@/assets/compare/dot-dev.svg'
 import iconChevronDown from '@/assets/compare/icon-chevron-down.svg'
@@ -37,6 +38,15 @@ export function VersionComparePage() {
   const [overlay, setOverlay] = useState(50)
   const [filter, setFilter] = useState<Filter>('open')
   const inputRef = useRef<HTMLInputElement>(null)
+  // 개발 서버 화면: 처음엔 잠깐 불러오는 중 → 보여 줌. ?state=error 로 열면 "불러오지 못했어요" 화면 (상태 화면에서 들어올 때)
+  const [params] = useSearchParams()
+  const [devStatus, setDevStatus] = useState<DevStatus>(() => (params.get('state') === 'error' ? 'error' : 'loading'))
+  useEffect(() => {
+    if (devStatus !== 'loading') return
+    const t = setTimeout(() => setDevStatus('ready'), 700)
+    return () => clearTimeout(t)
+  }, [devStatus])
+  const retry = () => setDevStatus('loading')
 
   const differs = base !== target
   const changeCount = differs ? CHANGES.length : 0
@@ -130,12 +140,12 @@ export function VersionComparePage() {
           {mode === 'side' ? (
             // 좁으면 이 줄 안에서만 가로로 스크롤
             <div className="flex gap-4 overflow-x-auto">
-              <Pane version={base}>
+              <Pane version={base} status={devStatus} onRetry={retry}>
                 <PhonePreview tone="basic" layers={[{ version: base }]}>
                   {marks(base)}
                 </PhonePreview>
               </Pane>
-              <Pane version={target}>
+              <Pane version={target} status={devStatus} onRetry={retry}>
                 <PhonePreview tone="basic" layers={[{ version: target }]}>
                   {marks(target)}
                 </PhonePreview>
@@ -226,9 +236,14 @@ function VersionPicker({ side, value, onChange }: { side: string; value: Version
 
 /* ───────────── 한쪽 화면 ───────────── */
 
-function Pane({ version, children }: { version: VersionId; children: ReactNode }) {
+/** 개발 서버 화면 불러오기 상태 (Figma 최종 12-2: 실패 / 불러오는 중) */
+type DevStatus = 'loading' | 'ready' | 'error'
+
+function Pane({ version, status = 'ready', onRetry, children }: { version: VersionId; status?: DevStatus; onRetry?: () => void; children: ReactNode }) {
   const soon = useSoon()
   const v = VERSIONS[version]
+  // 개발 서버 칸만 불러오기 상태가 있어요 (지금 서비스 중인 버전은 늘 있음)
+  const state = version === 'dev' ? status : 'ready'
   return (
     <section
       aria-label={`${v.paneName} ${v.chip}`}
@@ -248,7 +263,13 @@ function Pane({ version, children }: { version: VersionId; children: ReactNode }
           {v.url} ↗
         </button>
       </div>
-      {children}
+      {state === 'ready' ? (
+        children
+      ) : (
+        <div className="flex min-h-[420px] w-full flex-1 items-center justify-center rounded-2xl bg-surface">
+          {state === 'loading' ? <LoadingState bare /> : <ErrorState bare onRetry={onRetry} />}
+        </div>
+      )}
       <p className="text-center text-[11px] font-medium text-muted">{v.caption}</p>
     </section>
   )
@@ -346,7 +367,12 @@ function CommentsPanel({
       </div>
 
       <div className="-m-1 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-1">
-        {list.length === 0 ? (
+        {c.comments.length === 0 ? (
+          // 코멘트가 하나도 없을 때 (Figma 최종 12-2 "코멘트가 없을 때")
+          <div className="flex flex-1 items-center justify-center">
+            <EmptyState bare onAction={() => inputRef.current?.focus()} />
+          </div>
+        ) : list.length === 0 ? (
           <p className="py-6 text-center text-[13px] text-muted">{filter === 'open' ? '미해결 코멘트가 없어요' : '해결된 코멘트가 없어요'}</p>
         ) : (
           <ul className="flex flex-col gap-2.5">

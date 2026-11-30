@@ -1,6 +1,7 @@
 // 주소(URL) ↔ 화면 연결표. 피그마 "최종 3 · 다듬음" 의 프레임 이름을 옆에 적어 둡니다.
 import { useState, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { isMock } from '@/api/config'
 import { useSession } from '@/data/sessionStore'
 import { AppLayout } from '@/layout/AppLayout'
 import { LoginPage } from '@/pages/start/LoginPage'
@@ -15,6 +16,7 @@ import { FrontRoomPage } from '@/pages/rooms/FrontRoomPage'
 import { BackRoomPage } from '@/pages/rooms/BackRoomPage'
 import { VersionComparePage } from '@/pages/compare/VersionComparePage'
 import { VersionCompareSimplePage } from '@/pages/compare/VersionCompareSimplePage'
+import { CompareStatesPage } from '@/pages/compare/CompareStatesPage'
 import { RequestSendPage } from '@/pages/request/RequestSendPage'
 import { RequestDetailPage } from '@/pages/request/RequestDetailPage'
 import { RequestProgressPage } from '@/pages/request/RequestProgressPage'
@@ -30,17 +32,20 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return useSession() ? children : <Navigate to="/login" replace />
 }
 
-/** 로그인 화면: 이미 로그인한 채로 들어오면 메인보드로, 여기서 방금 로그인했으면 시작하기로 */
+/** 로그인 화면: 여기서 방금 로그인했으면 시작하기로.
+ *  서버 연결 후에는 이미 로그인한 채로 들어오면 메인보드로 보내고,
+ *  목업 모드(로그인이 아직 서버에 안 붙음)에서는 저장된 로그인이 있어도 로그인 화면을 그대로 보여 줘요 — 첫 화면부터 보이게 */
 function GuestOnly({ children }: { children: ReactNode }) {
   const session = useSession()
-  const [wasSignedIn] = useState(() => session !== null)
-  if (!session) return children
-  return <Navigate to={wasSignedIn ? '/board' : '/start'} replace />
+  const [initial] = useState(() => session)
+  if (!session || (isMock && session === initial)) return children
+  return <Navigate to={initial && !isMock ? '/board' : '/start'} replace />
 }
 
-/** 첫 주소(/): 로그인했으면 메인보드, 아니면 로그인 */
+/** 첫 주소(/): 목업 모드는 언제나 로그인(첫 화면)부터 · 서버 연결 후에는 로그인했으면 메인보드, 아니면 로그인 */
 function Home() {
-  return <Navigate to={useSession() ? '/board' : '/login'} replace />
+  const session = useSession()
+  return <Navigate to={!isMock && session ? '/board' : '/login'} replace />
 }
 
 export const router = createBrowserRouter([
@@ -72,6 +77,10 @@ export const router = createBrowserRouter([
       { path: '/rooms/front/compare', element: <VersionComparePage /> }, // 07 프론트 방 · 버전 비교
       { path: '/rooms/front/compare-simple', element: <VersionCompareSimplePage /> }, // 07-2 버전 비교 (심플)
       { path: '/rooms/back', element: <BackRoomPage /> }, // (디자인 없음 → 07-2 상태 화면 활용)
+      // 사이드바 도구 › 버전 비교 · 상태 (Figma 최종 12 · 12-1 · 12-2) — 프론트 방 탭과 같은 화면을 도구에서도 열어요
+      { path: '/tools/compare', element: <VersionComparePage /> },
+      { path: '/tools/compare-simple', element: <VersionCompareSimplePage /> },
+      { path: '/tools/compare/states', element: <CompareStatesPage /> },
       { path: '/requests/new', element: <RequestSendPage /> }, // 06 요청 보내기
       { path: '/requests/:id', element: <RequestDetailPage /> }, // 10 요청 상세 · 전체 흐름
       { path: '/requests/:id/progress', element: <RequestProgressPage /> }, // 08 진행 · 완료 알리기

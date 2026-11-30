@@ -55,6 +55,7 @@ export function BackRoomPage() {
       feed={
         <RoomFeed
           label="백 방 대화"
+          room="back"
           items={feed.items}
           live={feed.live}
           composer={{ placeholder: BACK_ROOM.placeholder, onSend: (text) => feed.send(text), inputRef: input, disabled: state !== 'empty' }}
