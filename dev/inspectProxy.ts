@@ -15,9 +15,17 @@
 //                                    여러 페이지 검사는 앱이 이 주소를 페이지마다 한 번씩 부릅니다
 //   GET  /__inspect/shot/<파일>.jpg → 검사 화면 캡처
 //
+// 로그인해야 보이는 사이트 (사이트(출처)마다 로그인 상태를 한 번 저장해 두고, 검사할 때 자동으로 써요)
+//   GET  /__inspect/login/status?url=…  → { saved, savedAt? }
+//   POST /__inspect/login/start?url=…   → 화면이 보이는 크롬 창을 띄워 사용자가 직접 로그인 → 창을 닫으면 저장 → { ok, savedAt }
+//   POST /__inspect/login/clear?url=…   → 저장한 로그인 상태 지우기
+//   · 비밀번호는 저장하지 않고 쿠키 · 저장소 상태(Playwright storageState)만 node_modules/.a11y-auth/ 에 둬요 (이 컴퓨터 안 · git 에 안 올라감)
+//   · Oreum(다른 포트의 localhost)에서 부를 수 있게 이 주소들만 localhost 출처에 CORS 를 열어 둬요
+//
 // 백엔드가 붙으면(VITE_API_MODE=http) 이 서버는 쓰이지 않습니다.
-import { mkdirSync, readFileSync, existsSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs'
+import { unlink, writeFile } from 'node:fs/promises'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
@@ -30,6 +38,48 @@ const VIEWPORT = { width: 1440, height: 1093 }
 const MAX_CAPTURE_H = 16_000
 const GOTO_TIMEOUT_MS = 25_000
 const SHOT_DIR = join(process.cwd(), 'node_modules', '.a11y-shots')
+const AUTH_DIR = join(process.cwd(), 'node_modules', '.a11y-auth')
+/** 로그인 창을 열어 두고 기다리는 최대 시간 */
+const LOGIN_WAIT_MS = 15 * 60_000
+
+/** 사이트(출처)마다 로그인 상태 파일 하나 — 'https://a.com:8080' → https___a_com_8080.json */
+function authFile(pageUrl: string) {
+  return join(AUTH_DIR, `${new URL(pageUrl).origin.replace(/[^\w]/g, '_')}.json`)
+}
+
+/**
+ * localhost 의 다른 포트(Oreum 등)에서만 로그인 주소를 부를 수 있게.
+ * 다른 사이트(인터넷의 아무 페이지)가 몰래 부르면 출처(Origin)가 붙어 오니 거절해요. 끝냈으면(거절 · OPTIONS) true
+ */
+function allowLocalOrigin(req: IncomingMessage, res: ServerResponse) {
+  const origin = req.headers.origin
+  if (origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    res.statusCode = 403
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ error: '이 컴퓨터(localhost)의 화면에서만 쓸 수 있어요.' }))
+    return true
+  }
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    res.setHeader('Vary', 'Origin')
+  }
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204
+    res.end()
+    return true
+  }
+  return false
+}
+
+/** 요청 주소의 ?url= 을 http/https 주소로 확인 */
+function targetOf(req: IncomingMessage) {
+  const u = new URL(new URL(req.url ?? '/', 'http://localhost').searchParams.get('url') ?? '')
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('http/https 주소만 쓸 수 있어요.')
+  return u
+}
+
+const savedAt = (file: string) => (existsSync(file) ? statSync(file).mtime.toISOString() : undefined)
 
 function friendlyError(err: unknown) {
   const text = err instanceof Error ? err.message : String(err)
@@ -96,6 +146,85 @@ export function inspectProxy(): Plugin {
         browserPromise?.then((b) => b.close()).catch(() => {})
       })
 
+      /* ───────── 로그인해야 보이는 사이트 ───────── */
+      mkdirSync(AUTH_DIR, { recursive: true })
+      let loginBusy = false
+
+      server.middlewares.use('/__inspect/login/status', (req, res) => {
+        if (allowLocalOrigin(req, res)) return
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Cache-Control', 'no-store')
+        try {
+          const at = savedAt(authFile(targetOf(req).href))
+          res.end(JSON.stringify({ saved: !!at, savedAt: at, busy: loginBusy }))
+        } catch (err) {
+          res.statusCode = 400
+          res.end(JSON.stringify({ error: friendlyError(err) }))
+        }
+      })
+
+      server.middlewares.use('/__inspect/login/clear', async (req, res) => {
+        if (allowLocalOrigin(req, res)) return
+        res.setHeader('Content-Type', 'application/json')
+        try {
+          if (req.method !== 'POST') throw new Error('POST 로 불러 주세요.')
+          await unlink(authFile(targetOf(req).href)).catch(() => {})
+          res.end(JSON.stringify({ ok: true }))
+        } catch (err) {
+          res.statusCode = 400
+          res.end(JSON.stringify({ error: friendlyError(err) }))
+        }
+      })
+
+      // 화면이 보이는 크롬 창에서 사용자가 직접 로그인 → 창을 닫으면 그 상태를 저장
+      server.middlewares.use('/__inspect/login/start', async (req, res) => {
+        if (allowLocalOrigin(req, res)) return
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Cache-Control', 'no-store')
+        if (req.method !== 'POST') return void res.writeHead(405).end(JSON.stringify({ error: 'POST 로 불러 주세요.' }))
+        if (loginBusy) return void res.writeHead(409).end(JSON.stringify({ error: '이미 로그인 창이 열려 있어요. 그 창에서 로그인한 뒤 닫아 주세요.' }))
+        loginBusy = true
+        let headed: Browser | undefined
+        let timer: ReturnType<typeof setInterval> | undefined
+        try {
+          const u = targetOf(req)
+          const file = authFile(u.href)
+          const { chromium } = await import('playwright-core')
+          headed = await chromium.launch({ channel: 'chrome', headless: false })
+          const context = await headed.newContext({ viewport: null, locale: 'ko-KR', ...(existsSync(file) ? { storageState: file } : {}) })
+          const page = await context.newPage()
+          // 창을 닫은 뒤에는 상태를 읽을 수 없어서, 열려 있는 동안 자주 저장해 둬요
+          let saves = 0
+          const save = () =>
+            context
+              .storageState({ path: file })
+              .then(() => void saves++)
+              .catch(() => {})
+          timer = setInterval(save, 1500)
+          page.on('framenavigated', () => void save())
+          await page.goto(u.href, { timeout: GOTO_TIMEOUT_MS }).catch(() => {})
+          // 사용자가 창(마지막 탭)을 닫거나, 너무 오래 걸리면 끝
+          await Promise.race([
+            new Promise<void>((resolve) => {
+              headed!.on('disconnected', () => resolve())
+              context.on('page', (p) => p.on('close', () => context.pages().length === 0 && resolve()))
+              page.on('close', () => context.pages().length === 0 && resolve())
+            }),
+            new Promise<void>((resolve) => setTimeout(resolve, LOGIN_WAIT_MS)),
+          ])
+          clearInterval(timer)
+          await save()
+          res.end(JSON.stringify({ ok: saves > 0, savedAt: savedAt(file) }))
+        } catch (err) {
+          res.statusCode = 400
+          res.end(JSON.stringify({ error: friendlyError(err) }))
+        } finally {
+          clearInterval(timer)
+          loginBusy = false
+          await headed?.close().catch(() => {})
+        }
+      })
+
       server.middlewares.use('/__inspect/config', (_req, res) => {
         res.setHeader('Content-Type', 'application/json')
         res.end(JSON.stringify({ ok: true }))
@@ -121,7 +250,15 @@ export function inspectProxy(): Plugin {
           const browser = await getBrowser()
           // 화면 없는 크롬이라고 밝히면 막는 사이트가 있어 일반 크롬처럼 보이게 합니다
           const userAgent = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36`
-          context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, locale: 'ko-KR', userAgent })
+          // 이 사이트에 저장해 둔 로그인 상태가 있으면 로그인된 채로 열어요 (/__inspect/login/start)
+          const state = authFile(u.href)
+          context = await browser.newContext({
+            viewport: VIEWPORT,
+            deviceScaleFactor: 1,
+            locale: 'ko-KR',
+            userAgent,
+            ...(existsSync(state) ? { storageState: state } : {}),
+          })
           const page = await context.newPage()
 
           const response = await page.goto(u.href, { waitUntil: 'load', timeout: GOTO_TIMEOUT_MS })

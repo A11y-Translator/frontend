@@ -24,11 +24,23 @@ interface A11ySetting {
   url: string
   /** main1 에서 만든(연결된) 프로젝트 id — 검사를 한 번 끝내면 생겨요 */
   projectId?: string
+  /** 같은 사이트의 다른 페이지도 찾아서 검사 (첫 페이지 링크에서 · 최대 MAX_PAGES 페이지) */
+  discover?: boolean
+  /** 직접 추가한 페이지 (전체 주소) */
+  extra?: string[]
 }
 const KEY = 'oreum:a11y:v1'
+/** 한 번에 검사하는 최대 페이지 수 (main1 의 MAX_PAGES 와 같음) */
+const MAX_PAGES = 10
 const load = (): A11ySetting | null => {
   const v = readJSON(KEY) as Partial<A11ySetting> | null
-  return v && typeof v.url === 'string' ? { url: v.url, projectId: typeof v.projectId === 'string' ? v.projectId : undefined } : null
+  if (!v || typeof v.url !== 'string') return null
+  return {
+    url: v.url,
+    projectId: typeof v.projectId === 'string' ? v.projectId : undefined,
+    discover: v.discover !== false,
+    extra: Array.isArray(v.extra) ? v.extra.filter((x): x is string => typeof x === 'string') : [],
+  }
 }
 
 const home = () => `${window.location.origin}/board`
@@ -36,8 +48,34 @@ const q = (v: string) => encodeURIComponent(v)
 /** 검사 결과 화면 */
 const resultUrl = (projectId: string) => `${A11Y_URL}/projects/${q(projectId)}/inspection?project=${q(projectId)}&home=${q(home())}`
 /** 실제 검사 → 끝나면 결과 화면으로 */
-const scanUrl = (s: A11ySetting) =>
-  `${A11Y_URL}/embed/inspect?url=${q(s.url)}&name=${q(PROJECT.name)}${s.projectId ? `&project=${q(s.projectId)}` : ''}&home=${q(home())}`
+const scanUrl = (s: A11ySetting) => {
+  const extra = (s.extra ?? []).slice(0, MAX_PAGES - 1)
+  const discover = s.discover === false ? 0 : Math.max(0, MAX_PAGES - 1 - extra.length)
+  return (
+    `${A11Y_URL}/embed/inspect?url=${q(s.url)}&name=${q(PROJECT.name)}${s.projectId ? `&project=${q(s.projectId)}` : ''}` +
+    `&discover=${discover}${extra.length ? `&extra=${q(extra.join('\n'))}` : ''}&home=${q(home())}`
+  )
+}
+
+/** "/pricing" 처럼 적은 페이지를 검사 주소 기준 전체 주소로 */
+function resolvePages(raw: string, base: string): { ok: true; urls: string[] } | { ok: false; message: string } {
+  const lines = raw
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (lines.length > MAX_PAGES - 1) return { ok: false, message: `페이지는 ${MAX_PAGES - 1}개까지 직접 추가할 수 있어요.` }
+  const urls: string[] = []
+  for (const line of lines) {
+    try {
+      const u = new URL(line, base)
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error()
+      urls.push(u.href)
+    } catch {
+      return { ok: false, message: `"${line}" 은 페이지 주소로 쓸 수 없어요. 예: /pricing` }
+    }
+  }
+  return { ok: true, urls: [...new Set(urls)] }
+}
 
 /** 'example.com' 처럼 넣어도 https:// 를 붙여서 확인 (내 컴퓨터 주소 localhost · 127.0.0.1 은 http://) */
 function checkUrl(raw: string): { ok: true; url: string } | { ok: false; message: string } {
@@ -112,12 +150,12 @@ export function A11yPage() {
   if (view.kind === 'setup') {
     return (
       <UrlSetup
-        initial={setting?.url ?? ''}
+        initial={setting}
         error={view.error}
         onCancel={setting?.projectId ? () => setView({ kind: 'result' }) : undefined}
-        onSubmit={(url) => {
+        onSubmit={(next) => {
           // 주소가 바뀌어도 같은 프로젝트로 이어서 검사 (버전이 하나 올라가요)
-          save({ url, projectId: setting?.projectId })
+          save({ ...next, projectId: setting?.projectId })
           setView({ kind: 'scan' })
         }}
       />
@@ -135,22 +173,38 @@ export function A11yPage() {
 
 /* ───────── 검사 주소 넣기 (첫 화면 · 주소 바꾸기) ───────── */
 
-function UrlSetup({ initial, error, onSubmit, onCancel }: { initial: string; error?: string; onSubmit: (url: string) => void; onCancel?: () => void }) {
-  const [value, setValue] = useState(initial)
+const FIELD = 'min-w-0 rounded-xl border-[1.5px] bg-surface px-3.5 py-[11px] text-sm text-ink outline-none placeholder:text-muted focus-visible:border-ink'
+
+function UrlSetup({
+  initial,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  initial: A11ySetting | null
+  error?: string
+  onSubmit: (next: Omit<A11ySetting, 'projectId'>) => void
+  onCancel?: () => void
+}) {
+  const [value, setValue] = useState(initial?.url ?? '')
+  const [discover, setDiscover] = useState(initial?.discover !== false)
+  const [pages, setPages] = useState(() => (initial?.extra ?? []).map((u) => pathOf(u, initial?.url)).join('\n'))
   const [message, setMessage] = useState(error ?? '')
   const id = useId()
+  const checked = checkUrl(value)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const checked = checkUrl(value)
     if (!checked.ok) return setMessage(checked.message)
+    const extra = resolvePages(pages, checked.url)
+    if (!extra.ok) return setMessage(extra.message)
     setMessage('')
-    onSubmit(checked.url)
+    onSubmit({ url: checked.url, discover, extra: extra.urls })
   }
 
   return (
     <div className="flex min-h-full w-full items-center justify-center px-(--gutter) py-10">
-      <GlassPanel className="flex w-full max-w-[560px] flex-col gap-5 p-[clamp(22px,3vw,36px)]">
+      <GlassPanel className="flex w-full max-w-[600px] flex-col gap-5 p-[clamp(22px,3vw,36px)]">
         <div className="flex flex-col gap-1.5">
           <h1 className="text-[clamp(20px,1rem+0.8vw,24px)] leading-[1.35] font-bold tracking-[-0.025em] text-ink">웹 접근성 검사</h1>
           <p className="text-sm leading-relaxed text-muted">
@@ -158,40 +212,67 @@ function UrlSetup({ initial, error, onSubmit, onCancel }: { initial: string; err
           </p>
         </div>
 
-        <form noValidate onSubmit={submit} className="flex flex-col gap-2">
-          <label htmlFor={id} className="text-[13px] font-semibold text-ink">
-            검사할 주소
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              id={id}
-              type="url"
-              inputMode="url"
-              autoComplete="url"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder="https://"
-              aria-invalid={message ? true : undefined}
-              aria-describedby={`${id}-help${message ? ` ${id}-error` : ''}`}
-              // eslint-disable-next-line jsx-a11y/no-autofocus -- 이 화면에서 할 일은 주소 넣기 하나뿐이에요
-              autoFocus
-              className={`min-w-0 flex-1 rounded-xl border-[1.5px] bg-surface px-3.5 py-[11px] text-sm text-ink outline-none placeholder:text-muted focus-visible:border-ink ${
-                message ? 'border-blocked' : 'border-line'
-              }`}
-            />
-            <PrimaryButton type="submit">{initial ? '다시 검사' : '검사 시작'}</PrimaryButton>
-          </div>
-          {message && (
-            <p id={`${id}-error`} role="alert" className="text-[13px] font-medium text-blocked">
-              {message}
+        <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+          {/* 검사 주소 */}
+          <div className="flex flex-col gap-2">
+            <label htmlFor={id} className="text-[13px] font-semibold text-ink">
+              검사할 주소
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id={id}
+                type="url"
+                inputMode="url"
+                autoComplete="url"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder="https://"
+                aria-invalid={message ? true : undefined}
+                aria-describedby={`${id}-help${message ? ` ${id}-error` : ''}`}
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- 이 화면에서 할 일은 주소 넣기 하나뿐이에요
+                autoFocus
+                className={`flex-1 ${FIELD} ${message ? 'border-blocked' : 'border-line'}`}
+              />
+              <PrimaryButton type="submit">{initial?.projectId ? '다시 검사' : '검사 시작'}</PrimaryButton>
+            </div>
+            {message && (
+              <p id={`${id}-error`} role="alert" className="text-[13px] font-medium text-blocked">
+                {message}
+              </p>
+            )}
+            <p id={`${id}-help`} className="text-xs leading-relaxed text-muted">
+              배포한 주소(https://…)나, 이 컴퓨터에서 켠 개발 서버 주소(http://localhost:…)를 넣을 수 있어요. 검사는 페이지 수에 따라 10초~2분쯤 걸려요.
             </p>
-          )}
-          <ul id={`${id}-help`} className="m-0 mt-1 flex list-disc flex-col gap-1 pl-4 text-xs leading-relaxed text-muted">
-            <li>배포한 주소(https://…)나, 이 컴퓨터에서 켠 개발 서버 주소(http://localhost:…)를 넣을 수 있어요.</li>
-            <li>로그인해야 보이는 화면은 로그인 화면만 검사돼요.</li>
-            <li>검사는 보통 10~30초 걸리고, 끝나면 결과 화면에서 &lsquo;재검사&rsquo;로 다시 확인할 수 있어요.</li>
-          </ul>
+          </div>
+
+          {/* 여러 페이지 */}
+          <fieldset className="flex flex-col gap-2.5 rounded-2xl border border-line p-4">
+            <legend className="px-1 text-[13px] font-semibold text-ink">검사할 페이지</legend>
+            <label className="flex items-start gap-2.5 text-sm text-ink">
+              <input type="checkbox" checked={discover} onChange={(e) => setDiscover(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[#5b6620]" />
+              <span>
+                같은 사이트의 다른 페이지도 찾아서 검사
+                <span className="block text-xs text-muted">첫 페이지의 링크를 따라가 /main · /pricing 같은 페이지를 찾아요 (한 번에 최대 {MAX_PAGES}페이지)</span>
+              </span>
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-ink">
+                페이지 직접 추가 <span className="font-normal text-muted">(선택 · 한 줄에 하나)</span>
+              </span>
+              <textarea
+                value={pages}
+                onChange={(e) => setPages(e.target.value)}
+                rows={2}
+                placeholder={'/pricing\n/contact'}
+                className={`resize-y font-mono text-[13px] ${FIELD} border-line`}
+              />
+              <span className="text-xs text-muted">링크가 없어 자동으로 못 찾는 페이지(메뉴 안쪽 · 버튼으로만 가는 곳)를 적어 주세요.</span>
+            </label>
+          </fieldset>
         </form>
+
+        {/* 로그인해야 보이는 화면 */}
+        <LoginSection url={checked.ok ? checked.url : null} />
 
         {onCancel && (
           <button type="button" onClick={onCancel} className="self-start rounded text-[13px] font-medium text-muted hover:text-ink">
@@ -200,6 +281,115 @@ function UrlSetup({ initial, error, onSubmit, onCancel }: { initial: string; err
         )}
       </GlassPanel>
     </div>
+  )
+}
+
+/** 저장해 둔 전체 주소 → 입력칸에 보여 줄 "/pricing" (같은 사이트면 경로만) */
+function pathOf(url: string, base?: string) {
+  try {
+    const u = new URL(url)
+    return base && new URL(base).origin === u.origin ? `${u.pathname}${u.search}` : url
+  } catch {
+    return url
+  }
+}
+
+/* ───────── 로그인해야 보이는 화면: 한 번 로그인해 두고 그 상태로 검사 ───────── */
+// 검사 서버(main1 개발 서버 · dev/inspectProxy.ts)가 화면이 보이는 크롬 창을 띄우고, 사용자가 직접 로그인한 뒤 창을 닫으면
+// 그 사이트의 로그인 상태(쿠키 등)를 이 컴퓨터에 저장해요. 이후 검사 · 재검사 · 페이지 자동 찾기는 로그인된 채로 해요.
+// 비밀번호는 저장하지 않아요.
+
+type LoginState = { kind: 'idle' } | { kind: 'saved'; at: string } | { kind: 'waiting' } | { kind: 'error'; message: string }
+
+function LoginSection({ url }: { url: string | null }) {
+  const [state, setState] = useState<LoginState>({ kind: 'idle' })
+  const origin = url ? new URL(url).origin : null
+  const api = (path: string) => `${A11Y_URL}/__inspect/login/${path}?url=${q(url ?? '')}`
+
+  // 주소(사이트)가 바뀌면 그 사이트에 저장된 로그인이 있는지 확인
+  useEffect(() => {
+    if (!origin) return setState({ kind: 'idle' })
+    let alive = true
+    fetch(api('status'), { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d: { saved?: boolean; savedAt?: string; busy?: boolean }) => {
+        if (!alive) return
+        setState(d.busy ? { kind: 'waiting' } : d.saved && d.savedAt ? { kind: 'saved', at: d.savedAt } : { kind: 'idle' })
+      })
+      .catch(() => alive && setState({ kind: 'idle' }))
+    return () => {
+      alive = false
+    }
+    // origin 이 같으면 다시 확인하지 않아요
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [origin])
+
+  const start = async () => {
+    setState({ kind: 'waiting' })
+    try {
+      const r = await fetch(api('start'), { method: 'POST' })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; savedAt?: string; error?: string }
+      if (!r.ok) throw new Error(d.error || '로그인 창을 열지 못했어요.')
+      setState(d.ok && d.savedAt ? { kind: 'saved', at: d.savedAt } : { kind: 'error', message: '로그인 상태를 저장하지 못했어요. 다시 시도해 주세요.' })
+    } catch (e) {
+      setState({ kind: 'error', message: e instanceof Error ? e.message : '로그인 창을 열지 못했어요.' })
+    }
+  }
+
+  const clear = async () => {
+    await fetch(api('clear'), { method: 'POST' }).catch(() => undefined)
+    setState({ kind: 'idle' })
+  }
+
+  const time = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+  return (
+    <section aria-labelledby="a11y-login-title" className="flex flex-col gap-2.5 rounded-2xl bg-fill px-4 py-3.5">
+      <h2 id="a11y-login-title" className="text-[13px] font-semibold text-ink">
+        로그인해야 보이는 화면
+      </h2>
+      <p className="text-xs leading-relaxed text-muted">
+        한 번 로그인해 두면 그 상태로 검사해요. 버튼을 누르면 Chrome 창이 열려요 — 평소처럼 로그인한 뒤 <b className="font-semibold text-ink">창을 닫아 주세요</b>. 비밀번호는 저장하지 않고,
+        로그인 상태만 이 컴퓨터에 둬요. 테스트용 계정을 쓰는 걸 추천해요.
+      </p>
+      <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+        {state.kind === 'waiting' ? (
+          <p role="status" className="text-[13px] font-medium text-ink">
+            열린 Chrome 창에서 로그인한 뒤 창을 닫아 주세요…
+          </p>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => void start()}
+              disabled={!url}
+              className="rounded-full border border-line bg-surface px-3.5 py-2 text-[13px] font-semibold text-ink hover:bg-fill-2 disabled:opacity-40"
+            >
+              {state.kind === 'saved' ? '다시 로그인하기' : '로그인 창 열기'}
+            </button>
+            {state.kind === 'saved' && (
+              <>
+                <span className="text-[13px] text-ink">
+                  <span aria-hidden className="mr-1 text-[#5b6620]">
+                    ✓
+                  </span>
+                  {origin?.replace(/^https?:\/\//, '')} 로그인 저장됨 · {time(state.at)}
+                </span>
+                <button type="button" onClick={() => void clear()} className="rounded text-[13px] font-medium text-muted underline underline-offset-2 hover:text-ink">
+                  지우기
+                </button>
+              </>
+            )}
+            {!url && <span className="text-xs text-muted">먼저 검사할 주소를 넣어 주세요.</span>}
+          </>
+        )}
+      </div>
+      {state.kind === 'error' && (
+        <p role="alert" className="text-[13px] font-medium text-blocked">
+          {state.message}
+        </p>
+      )}
+    </section>
   )
 }
 
