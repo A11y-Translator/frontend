@@ -23,7 +23,7 @@
 //   · Oreum(다른 포트의 localhost)에서 부를 수 있게 이 주소들만 localhost 출처에 CORS 를 열어 둬요
 //
 // 백엔드가 붙으면(VITE_API_MODE=http) 이 서버는 쓰이지 않습니다.
-import { mkdirSync, readFileSync, existsSync, statSync } from 'node:fs'
+import { mkdirSync, readFileSync, existsSync, statSync, unlinkSync } from 'node:fs'
 import { unlink, writeFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createRequire } from 'node:module'
@@ -41,6 +41,9 @@ const SHOT_DIR = join(process.cwd(), 'node_modules', '.a11y-shots')
 const AUTH_DIR = join(process.cwd(), 'node_modules', '.a11y-auth')
 /** 로그인 창을 열어 두고 기다리는 최대 시간 */
 const LOGIN_WAIT_MS = 15 * 60_000
+/** 저장한 로그인 상태를 쓰는 기간 — 지나면 파일을 지우고 다시 로그인해야 해요 (오래된 로그인 정보가 컴퓨터에 남지 않게) */
+const AUTH_TTL_MS = 24 * 60 * 60_000
+const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 
 /** 사이트(출처)마다 로그인 상태 파일 하나 — 'https://a.com:8080' → https___a_com_8080.json */
 function authFile(pageUrl: string) {
@@ -53,7 +56,7 @@ function authFile(pageUrl: string) {
  */
 function allowLocalOrigin(req: IncomingMessage, res: ServerResponse) {
   const origin = req.headers.origin
-  if (origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+  if (origin && !LOCAL_ORIGIN.test(origin)) {
     res.statusCode = 403
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify({ error: '이 컴퓨터(localhost)의 화면에서만 쓸 수 있어요.' }))
@@ -62,6 +65,7 @@ function allowLocalOrigin(req: IncomingMessage, res: ServerResponse) {
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
     res.setHeader('Vary', 'Origin')
   }
   if (req.method === 'OPTIONS') {
@@ -79,7 +83,38 @@ function targetOf(req: IncomingMessage) {
   return u
 }
 
-const savedAt = (file: string) => (existsSync(file) ? statSync(file).mtime.toISOString() : undefined)
+/** 저장한 로그인 상태 파일 — 기간(AUTH_TTL_MS)이 지났으면 지우고 없는 것으로 */
+function freshAuth(file: string): string | undefined {
+  if (!existsSync(file)) return undefined
+  if (Date.now() - statSync(file).mtimeMs > AUTH_TTL_MS) {
+    try {
+      unlinkSync(file)
+    } catch {
+      /* 지우지 못해도 쓰지는 않아요 */
+    }
+    return undefined
+  }
+  return file
+}
+const savedAt = (file: string) => (freshAuth(file) ? statSync(file).mtime.toISOString() : undefined)
+
+/**
+ * [모든 /__inspect 주소] 인터넷의 다른 사이트가 이 컴퓨터의 검사 서버를 몰래 부르지 못하게 막아요.
+ *  - 브라우저는 요청마다 어디서 왔는지(Sec-Fetch-Site)를 붙여요: 다른 사이트에서 온 것(cross-site)은 거절
+ *  - 출처(Origin)가 붙어 왔는데 localhost 가 아니면 거절
+ *  (이 컴퓨터의 화면 · 주소창 · 터미널에서 부르는 건 그대로 돼요. 개발 서버는 원래 이 컴퓨터에서만 열려요)
+ */
+function blockOtherSites(req: IncomingMessage, res: ServerResponse) {
+  const site = req.headers['sec-fetch-site']
+  const origin = req.headers.origin
+  if (site === 'cross-site' || (origin && !LOCAL_ORIGIN.test(origin))) {
+    res.statusCode = 403
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ error: '이 컴퓨터(localhost)의 화면에서만 쓸 수 있어요.' }))
+    return true
+  }
+  return false
+}
 
 function friendlyError(err: unknown) {
   const text = err instanceof Error ? err.message : String(err)
@@ -146,6 +181,11 @@ export function inspectProxy(): Plugin {
         browserPromise?.then((b) => b.close()).catch(() => {})
       })
 
+      // 맨 앞에서 다른 사이트의 요청을 막아요 (아래 모든 /__inspect 주소에 적용)
+      server.middlewares.use('/__inspect', (req, res, next) => {
+        if (!blockOtherSites(req, res)) next()
+      })
+
       /* ───────── 로그인해야 보이는 사이트 ───────── */
       mkdirSync(AUTH_DIR, { recursive: true })
       let loginBusy = false
@@ -176,6 +216,36 @@ export function inspectProxy(): Plugin {
         }
       })
 
+      // 이 컴퓨터의 다른 화면(Oreum 등)이 "지금 내 로그인 상태"를 넘겨줘요 → 로그인 창 없이 그 상태로 검사
+      // 보안: 보낸 화면(Origin)과 검사할 사이트가 같은 localhost 출처일 때만 받아요 — 자기 저장소만 넘길 수 있어요
+      server.middlewares.use('/__inspect/login/import', async (req, res) => {
+        if (allowLocalOrigin(req, res)) return
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Cache-Control', 'no-store')
+        try {
+          if (req.method !== 'POST') throw new Error('POST 로 불러 주세요.')
+          const u = targetOf(req)
+          // 이 컴퓨터에서 켠 화면(localhost)이 자기 로그인만 넘길 수 있어요 — 인터넷 사이트의 로그인은 받지 않아요
+          if (!LOCAL_ORIGIN.test(u.origin)) throw new Error('이 컴퓨터(localhost)의 화면만 로그인 상태를 넘길 수 있어요.')
+          if (!req.headers.origin || req.headers.origin !== u.origin) throw new Error('검사할 사이트의 화면에서만 로그인 상태를 넘길 수 있어요.')
+          let raw = ''
+          for await (const chunk of req) {
+            raw += chunk
+            if (raw.length > 2_000_000) throw new Error('넘긴 내용이 너무 커요.')
+          }
+          const body = JSON.parse(raw || '{}') as { localStorage?: { name?: unknown; value?: unknown }[] }
+          const localStorage = (body.localStorage ?? [])
+            .filter((x): x is { name: string; value: string } => typeof x.name === 'string' && typeof x.value === 'string')
+            .slice(0, 200)
+          const file = authFile(u.href)
+          await writeFile(file, JSON.stringify({ cookies: [], origins: [{ origin: u.origin, localStorage }] }))
+          res.end(JSON.stringify({ ok: true, savedAt: savedAt(file) }))
+        } catch (err) {
+          res.statusCode = 400
+          res.end(JSON.stringify({ error: friendlyError(err) }))
+        }
+      })
+
       // 화면이 보이는 크롬 창에서 사용자가 직접 로그인 → 창을 닫으면 그 상태를 저장
       server.middlewares.use('/__inspect/login/start', async (req, res) => {
         if (allowLocalOrigin(req, res)) return
@@ -191,7 +261,7 @@ export function inspectProxy(): Plugin {
           const file = authFile(u.href)
           const { chromium } = await import('playwright-core')
           headed = await chromium.launch({ channel: 'chrome', headless: false })
-          const context = await headed.newContext({ viewport: null, locale: 'ko-KR', ...(existsSync(file) ? { storageState: file } : {}) })
+          const context = await headed.newContext({ viewport: null, locale: 'ko-KR', ...(freshAuth(file) ? { storageState: file } : {}) })
           const page = await context.newPage()
           // 창을 닫은 뒤에는 상태를 읽을 수 없어서, 열려 있는 동안 자주 저장해 둬요
           let saves = 0
@@ -257,7 +327,7 @@ export function inspectProxy(): Plugin {
             deviceScaleFactor: 1,
             locale: 'ko-KR',
             userAgent,
-            ...(existsSync(state) ? { storageState: state } : {}),
+            ...(freshAuth(state) ? { storageState: state } : {}),
           })
           const page = await context.newPage()
 

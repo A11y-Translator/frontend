@@ -676,3 +676,92 @@
     font-size: 11px;
   }
 }
+
+/* ───────── 페이지 · 페이지별 버전 고르기 (ScreenVersionPicker) ─────────
+ * 겉모양은 예전 <select> 와 같게 — 글자만 보이고, 옆에 작은 꺾쇠. 열리는 목록에만 작은 × */
+.inspection-picker__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 200px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.inspection-picker__trigger:focus-visible,
+.inspection-picker__select:focus-visible,
+.inspection-picker__remove:focus-visible {
+  outline: 2px solid var(--color-ui-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.inspection-picker__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inspection-picker__caret {
+  flex: none;
+}
+.inspection-version-select .inspection-picker__trigger {
+  color: #17181a;
+}
+.inspection-picker__menu {
+  z-index: 50;
+  min-width: 180px;
+  max-width: calc(100vw - 24px);
+  max-height: min(360px, 70vh);
+  overflow-y: auto;
+  border: 1px solid #e4e2da;
+  border-radius: 10px;
+  background: white;
+  padding: 4px;
+  box-shadow: 0 6px 16px rgba(28, 26, 23, 0.12);
+  font-size: 14px;
+}
+.inspection-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.inspection-picker__select {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 6px;
+  padding: 6px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.inspection-picker__select:hover,
+.inspection-picker__select[aria-current] {
+  background: var(--color-ui-selected, #edf4ff);
+}
+.inspection-picker__meta {
+  font-size: 12px;
+  color: #6f737a;
+  white-space: nowrap;
+}
+/* 옆에 작게 × */
+.inspection-picker__remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 14px;
+  line-height: 1;
+  color: #8a8f98;
+  cursor: pointer;
+}
+.inspection-picker__remove:hover {
+  background: #fdecec;
+  color: #d93636;
+}

@@ -31,6 +31,8 @@ export type OreumMessage =
   | { type: 'oreum:a11y-project'; projectId?: string; url: string }
   | { type: 'oreum:a11y-error'; message: string }
   | { type: 'oreum:a11y-change-url' }
+  /** 검사 결과에서 화면을 뺐어요 — Oreum 의 "페이지 직접 추가" 목록에서도 빼요 (page = '/rooms/all' 같은 경로) */
+  | { type: 'oreum:a11y-page-removed'; page: string }
 export function notifyOreum(message: OreumMessage) {
   if (!isEmbedded) return
   const home = embedHomeUrl()

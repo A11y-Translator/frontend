@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { actions, useAppState } from '@/shared/store'
 import { CURRENT_USER_ID, memberById } from '@/shared/mocks'
 import {
@@ -15,6 +15,7 @@ import { CATEGORY_FILTERS, formatScannedAt, isResolved } from '@/web/common/issu
 import { SiteCapture, type SiteCaptureHandle } from '@/web/common/SiteCapture'
 import { IssueSidePanel } from '@/web/pages/issue/IssueSidePanel'
 import { CommentThread } from '@/web/pages/issue/CommentThread'
+import { ScreenPicker, VersionPicker, type ScreenItem, type ScreenVersion } from './ScreenVersionPicker'
 import { ProgressMountain3D } from '@/web/common/ProgressMountain3D'
 import { embedHomeUrl, isEmbedded, notifyOreum } from '@/web/layout/embed'
 import back from '@/shared/assets/figma/chevron-left.svg'
@@ -50,6 +51,7 @@ function InspectionResult({
   initialIssue?: string
 }) {
   const state = useAppState()
+  const navigate = useNavigate()
   const project = state.projects.find((p) => p.id === projectId)
   const history =
     state.inspectionHistory[projectId] ??
@@ -121,6 +123,44 @@ function InspectionResult({
     .slice(-5)
     .map((h) => ({ label: `v${h.version}`, percent: Math.round((h.issues.filter(isResolved).length / h.issues.length) * 100) }))
   const comments = state.comments.filter((c) => c.issueId === selected?.id)
+
+  /* ── 화면 · 화면별 버전 ── */
+  const choosePage = (p: string) => {
+    setPage(p)
+    setSelectedId(null)
+    setFlash(undefined)
+  }
+  // 첫 주소 화면은 × 없이 '주소 바꾸기'로만 바꿔요
+  const mainPages = new Set([pages[0], project?.url ? pagePathOf(project.url) : undefined])
+  const screens: ScreenItem[] = pages.map((p) => ({
+    page: p,
+    open: issues.filter((i) => i.page === p && !isResolved(i)).length,
+    removable: !mainPages.has(p),
+  }))
+  // 이 화면이 들어 있는 검사만 모아 "이 화면의 버전 1, 2, 3…"
+  const screenVersions: ScreenVersion[] = history
+    .filter((h) => h.pages.includes(page))
+    .map((h, idx) => ({ version: h.version, no: idx + 1, scannedAt: h.scannedAt, issues: h.issues.filter((i) => i.page === page).length }))
+  const screenVersionNo = screenVersions.find((v) => v.version === inspection?.version)?.no
+  const openVersion = (version: number, p: string) =>
+    navigate(`/projects/${encodeURIComponent(projectId)}/inspection?v=${version}&page=${encodeURIComponent(p)}`)
+  const removeScreen = (p: string) => {
+    if (!confirm(`'${p}' 페이지를 삭제할까요?\n모든 버전에서 이 페이지 결과가 지워지고, 다음 재검사부터 검사하지 않아요.`)) return
+    actions.removePage(projectId, p)
+    notifyOreum({ type: 'oreum:a11y-page-removed', page: p })
+    if (p === page) choosePage(pages.find((x) => x !== p) ?? pages[0])
+    setNotice(`'${p}' 페이지를 삭제했어요.`)
+  }
+  const removeVersion = (version: number) => {
+    const target = screenVersions.find((v) => v.version === version)
+    if (!target || !confirm(`'${page}' 페이지의 버전 ${target.no} 결과를 삭제할까요?\n되돌릴 수 없어요.`)) return
+    const rest = screenVersions.filter((v) => v.version !== version)
+    actions.removePageVersion(projectId, version, page)
+    // 보고 있던 버전을 지웠으면 이 화면의 가장 최근 버전으로
+    if (version === inspection?.version && rest.length) openVersion(rest[rest.length - 1].version, page)
+    else setNotice(`'${page}' 페이지의 버전 ${target.no}을 삭제했어요.`)
+  }
+
   return (
     <div className="inspection-result">
       <section className="inspection-result__main" aria-label="검사 결과 화면">
@@ -219,27 +259,14 @@ function InspectionResult({
         </section>
         )}
         <div className="inspection-result__toolbar">
-          <label className="inspection-page-select">
-            <img src={pageIcon} alt="" width="16" height="16" />
-            <span className="sr-only">검사 페이지</span>
-            <select
-              value={page}
-              onChange={(e) => {
-                setPage(e.target.value)
-                setSelectedId(null)
-                setFlash(undefined)
-              }}
-            >
-              {pages.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-            <span>
-              페이지 {pages.indexOf(page) + 1} / {pages.length}
-            </span>
-          </label>
+          {/* 검사 페이지 고르기 — 목록을 열면 페이지 옆에 작은 × (삭제) */}
+          <ScreenPicker
+            icon={<img src={pageIcon} alt="" width="16" height="16" />}
+            screens={screens}
+            page={page}
+            onSelect={choosePage}
+            onRemove={inspection ? removeScreen : undefined}
+          />
           <button
             type="button"
             role="switch"
@@ -286,27 +313,13 @@ function InspectionResult({
         </div>
         <footer className="inspection-result__footer">
           <span>
-            버전 {inspection?.version ?? requestedVersion ?? state.currentVersion} ·{' '}
+            버전 {screenVersionNo ?? requestedVersion ?? state.currentVersion} ·{' '}
             {inspection?.standard ?? 'WCAG 2.2 AA'} 관련 자동 검사
           </span>
           <div>
-            {history.length > 1 && (
-              <label>
-                검사 버전{' '}
-                <select
-                  aria-label="검사 버전"
-                  value={inspection?.version}
-                  onChange={(e) => {
-                    location.href = `/projects/${encodeURIComponent(projectId)}/inspection?v=${e.target.value}`
-                  }}
-                >
-                  {history.map((h) => (
-                    <option key={h.id} value={h.version}>
-                      버전 {h.version}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {/* 이 페이지의 검사 버전 — 목록을 열면 버전 옆에 작은 × (삭제) */}
+            {screenVersions.length > 1 && (
+              <VersionPicker versions={screenVersions} current={inspection?.version} onSelect={(v) => openVersion(v, page)} onRemove={removeVersion} />
             )}
             <Link to="/report">결과 내보내기</Link>
           </div>
@@ -448,4 +461,14 @@ function InspectionResult({
       </div>
     </div>
   )
+}
+
+/** 전체 주소 → 검사 결과의 화면 키('/board') — shared/api/live.ts 의 pathOf 와 같은 규칙 */
+function pagePathOf(url: string) {
+  try {
+    const u = new URL(url)
+    return (u.pathname.replace(/\/$/, '') || '/') + u.search
+  } catch {
+    return url
+  }
 }

@@ -11,8 +11,8 @@
 //    자기 사이드바 · 진행도(3D 산) · 프로젝트 목록을 숨기고 색을 Figma 값으로 바꿔요 (src/web/layout/embed.ts · embedded.css)
 //  - 검사 주소 · 연결된 main1 프로젝트 id 는 지금은 이 브라우저에 저장 (서버가 붙으면 프로젝트 정보에 저장)
 //  - main1 주소는 .env 의 VITE_A11Y_URL 로 바꿀 수 있어요 (기본: http://localhost:5173 = main1 의 npm run dev).
-import { useEffect, useId, useState, type FormEvent } from 'react'
-import { readJSON, writeJSON } from '@/api/storage'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { readJSON, removeKey, writeJSON } from '@/api/storage'
 import { PROJECT } from '@/data/mock'
 import { GlassPanel, PrimaryButton } from '@/ui'
 
@@ -32,6 +32,16 @@ interface A11ySetting {
 const KEY = 'oreum:a11y:v1'
 /** 한 번에 검사하는 최대 페이지 수 (main1 의 MAX_PAGES 와 같음) */
 const MAX_PAGES = 10
+/**
+ * [개발 서버에서만] /a11y?reset — 검사를 한 번도 안 한 처음 상태로.
+ * Oreum 의 검사 설정을 지우고, 검사 앱(main1)의 검사 기록도 숨긴 창(?reset)으로 함께 지워요. 주소의 ?reset 은 바로 없애요.
+ */
+const RESET = import.meta.env.DEV && new URLSearchParams(window.location.search).has('reset')
+if (RESET) {
+  removeKey(KEY)
+  window.history.replaceState(window.history.state, '', window.location.pathname)
+}
+
 const load = (): A11ySetting | null => {
   const v = readJSON(KEY) as Partial<A11ySetting> | null
   if (!v || typeof v.url !== 'string') return null
@@ -95,13 +105,38 @@ function checkUrl(raw: string): { ok: true; url: string } | { ok: false; message
 type Status = 'checking' | 'online' | 'offline'
 type View = { kind: 'setup'; error?: string } | { kind: 'scan' } | { kind: 'result' }
 
+/** ?reset 때 검사 앱(main1) 기록 지우기를 끝냈는지 — 끝나기 전에 다른 화면에 갔다 오면 다시 시도해요 */
+let main1Reset = false
+
 export function A11yPage() {
+  const [resetting, setResetting] = useState(RESET && !main1Reset)
+  return (
+    <>
+      {resetting && (
+        <iframe
+          src={`${A11Y_URL}/?reset`}
+          title="검사 기록 지우기"
+          hidden
+          onLoad={() => {
+            main1Reset = true
+            setResetting(false)
+          }}
+        />
+      )}
+      <A11yPageInner />
+    </>
+  )
+}
+
+function A11yPageInner() {
   const [status, setStatus] = useState<Status>('checking')
   const [attempt, setAttempt] = useState(0)
   const [setting, setSetting] = useState<A11ySetting | null>(load)
   const [view, setView] = useState<View>(() => (setting?.projectId ? { kind: 'result' } : { kind: 'setup' }))
 
+  const settingRef = useRef(setting)
   const save = (next: A11ySetting) => {
+    settingRef.current = next
     setSetting(next)
     writeJSON(KEY, next)
   }
@@ -122,11 +157,16 @@ export function A11yPage() {
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== A11Y_ORIGIN || typeof e.data !== 'object' || !e.data) return
-      const data = e.data as { type?: string; projectId?: string; url?: string; message?: string }
-      if (data.type === 'oreum:a11y-project' && data.projectId) {
-        const next = { url: data.url ?? setting?.url ?? '', projectId: data.projectId }
-        setSetting(next)
-        writeJSON(KEY, next)
+      const data = e.data as { type?: string; projectId?: string; url?: string; message?: string; page?: string }
+      if (data.type === 'oreum:a11y-page-removed' && data.page) {
+        // 검사 결과에서 화면을 지웠으면 "페이지 직접 추가" 목록에서도 빼요 (다음에 주소를 바꿔 검사할 때 다시 들어가지 않게)
+        const prev = settingRef.current
+        if (prev?.extra?.length) save({ ...prev, extra: prev.extra.filter((u) => screenKey(u) !== data.page) })
+      } else if (data.type === 'oreum:a11y-project' && data.projectId) {
+        // 자동 찾기 · 직접 추가한 페이지 설정은 그대로 두고 주소 · 프로젝트 id 만 바꿔요 (안 그러면 다음 검사 때 직접 추가한 페이지가 사라져요)
+        const prev = settingRef.current
+        const next: A11ySetting = { ...prev, url: data.url ?? prev?.url ?? '', projectId: data.projectId }
+        save(next)
         setView({ kind: 'result' })
       } else if (data.type === 'oreum:a11y-error') {
         setView({ kind: 'setup', error: data.message ?? '검사하지 못했어요.' })
@@ -136,7 +176,14 @@ export function A11yPage() {
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [setting?.url])
+    // save · settingRef 는 늘 최신 값을 써요
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 결과 화면의 '재검사'도 지금 로그인 상태로 하도록, 이 화면에 올 때마다 한 번 넘겨 둬요
+  useEffect(() => {
+    if (status === 'online' && settingRef.current?.url) void shareOwnLogin(settingRef.current.url)
+  }, [status])
 
   if (status === 'checking') {
     return (
@@ -153,9 +200,10 @@ export function A11yPage() {
         initial={setting}
         error={view.error}
         onCancel={setting?.projectId ? () => setView({ kind: 'result' }) : undefined}
-        onSubmit={(next) => {
-          // 주소가 바뀌어도 같은 프로젝트로 이어서 검사 (버전이 하나 올라가요)
-          save({ ...next, projectId: setting?.projectId })
+        onSubmit={async (next) => {
+          // Oreum 자기 화면이면 지금 로그인 상태를 검사 서버에 넘겨줘요 (로그인 창 없이 /board 등을 바로 검사)
+          await shareOwnLogin(next.url)
+          save(nextSetting(setting, next))
           setView({ kind: 'scan' })
         }}
       />
@@ -169,6 +217,64 @@ export function A11yPage() {
       <iframe key={view.kind === 'scan' ? 'scan' : setting?.projectId} src={src} title="웹 접근성 검사 결과" className="min-h-0 w-full flex-1 border-0 bg-canvas" />
     </div>
   )
+}
+
+/**
+ * 주소를 바꿔 다시 검사할 때 — 버전은 "프로젝트 화면 전체를 한 번 검사한 것"이 되게 해요.
+ *  - 같은 사이트: 같은 프로젝트의 다음 버전. 첫 주소만 바꿨으면 예전 첫 주소도 "직접 추가"에 남겨서,
+ *    버전 2 가 버전 1 과 다른 화면만 담기지 않게 해요 (빼고 싶으면 입력칸에서 지우면 돼요)
+ *  - 다른 사이트: 버전끼리 비교할 수 없으니 새 프로젝트로 (버전 1 부터)
+ */
+/** 검사할 주소가 Oreum 자기 화면(같은 출처)인지 */
+const isOwnSite = (url: string) => {
+  try {
+    return new URL(url).origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Oreum 자기 화면을 검사할 때: 지금 이 브라우저의 Oreum 로그인 · 데이터(localStorage 의 oreum:* 값)를
+ * 검사 서버(이 컴퓨터의 main1 개발 서버)에 넘겨서, 검사용 크롬도 로그인된 채로 열게 해요.
+ * 다른 사이트는 아무것도 보내지 않아요 (그때는 '로그인 창 열기'). 실패해도 검사는 그대로 진행해요.
+ */
+async function shareOwnLogin(url: string) {
+  if (!isOwnSite(url)) return
+  try {
+    const localStorageItems: { name: string; value: string }[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const name = localStorage.key(i)
+      if (name?.startsWith('oreum:')) localStorageItems.push({ name, value: localStorage.getItem(name) ?? '' })
+    }
+    await fetch(`${A11Y_URL}/__inspect/login/import?url=${q(url)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ localStorage: localStorageItems }),
+    })
+  } catch {
+    /* 검사 서버가 이전 버전이면 그냥 로그인 없이 검사돼요 */
+  }
+}
+
+/** 전체 주소 → 검사 결과의 화면 키('/board') — main1 shared/api/live.ts 의 pathOf 와 같은 규칙 */
+function screenKey(url: string) {
+  try {
+    const u = new URL(url)
+    return (u.pathname.replace(/\/$/, '') || '/') + u.search
+  } catch {
+    return url
+  }
+}
+
+function nextSetting(prev: A11ySetting | null, next: Omit<A11ySetting, 'projectId'>): A11ySetting {
+  if (!prev?.projectId) return next
+  const origin = (u: string) => new URL(u).origin
+  if (origin(prev.url) !== origin(next.url)) return next
+  const key = screenKey
+  const extra = next.extra ?? []
+  const keep = key(prev.url) !== key(next.url) && !extra.some((u) => key(u) === key(prev.url)) && extra.length < MAX_PAGES - 1
+  return { ...next, extra: keep ? [...extra, prev.url] : extra, projectId: prev.projectId }
 }
 
 /* ───────── 검사 주소 넣기 (첫 화면 · 주소 바꾸기) ───────── */
@@ -342,6 +448,23 @@ function LoginSection({ url }: { url: string | null }) {
   }
 
   const time = (iso: string) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+  // Oreum 자기 화면은 지금 로그인을 자동으로 넘겨줘서(shareOwnLogin) 로그인 창이 필요 없어요
+  if (url && isOwnSite(url)) {
+    return (
+      <section aria-labelledby="a11y-login-title" className="flex flex-col gap-1.5 rounded-2xl bg-fill px-4 py-3.5">
+        <h2 id="a11y-login-title" className="text-[13px] font-semibold text-ink">
+          로그인해야 보이는 화면
+        </h2>
+        <p className="text-xs leading-relaxed text-muted">
+          <span aria-hidden className="mr-1 text-[#5b6620]">
+            ✓
+          </span>
+          Oreum 화면은 <b className="font-semibold text-ink">지금 로그인한 상태 그대로</b> 검사해요. 로그인 창을 열 필요가 없어요.
+        </p>
+      </section>
+    )
+  }
 
   return (
     <section aria-labelledby="a11y-login-title" className="flex flex-col gap-2.5 rounded-2xl bg-fill px-4 py-3.5">
