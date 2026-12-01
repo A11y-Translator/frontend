@@ -7,7 +7,9 @@
 //  3) 가림 면: 같은 모양의 어두운 면을 안쪽에 깔아 산 뒤편 선이 비쳐 보이지 않게
 //  4) 루트: 체크포인트 위치(stops)를 부드럽게 이어 산 표면 위에 흰 점선
 //  5) 핀: 3D 좌표 → 화면 좌표로 바꿔 HTML 버튼을 얹음 (글자가 또렷하고 키보드·화면낭독기로도 쓸 수 있게)
-//  6) OrbitControls: 평소에는 루트가 보이는 방향으로 멈춰 있고, 마우스/터치로 끌면 그때만 돌아가요
+//  6) OrbitControls: 평소에는 천천히 저절로 돌고(자동 회전), 마우스/터치로 끌어서 돌려 볼 수도 있어요.
+//     끄는 동안은 자동 회전이 잠깐 멈췄다가 놓으면 다시 돌아요. 오른쪽 아래 "멈추기"로 회전을 멈출 수 있어요
+//     (움직임 줄이기 설정을 켠 사람에게는 처음부터 멈춘 채로 보여요).
 //
 // 루트는 "데이터"로 정해집니다 → AI 가 추천한 체크포인트 목록이 바뀌면 산 위 루트·핀도 자동으로 바뀌어요.
 //   <Mountain3D stops={makeRouteStops(체크포인트 목록)} shape={{ seed: 프로젝트마다 다른 숫자 }} … />
@@ -51,8 +53,8 @@ export const VIEW = {
   startAngle: 96,
   /** 내려다보는 각도(도). 클수록 위에서 봄 */
   tilt: 21,
-  /** 자동 회전 속도. 0 = 멈춰 있고 끌 때만 돌아감 (기본). 1.2 로 바꾸면 약 50초에 한 바퀴 저절로 돕니다 */
-  autoRotateSpeed: 0,
+  /** 자동 회전 속도. 1.2 = 약 50초에 한 바퀴 (기본). 0 으로 바꾸면 멈춰 있고 끌 때만 돌아가요 */
+  autoRotateSpeed: 1.2,
 }
 /* ───────────────────────────────────────────────────────────────────────────── */
 
@@ -239,8 +241,19 @@ export function Mountain3D({ stops, pins, shape, selected, onSelect, className =
   const pinRefs = useRef(new Map<string, HTMLElement>())
   const resetRef = useRef<() => void>(() => {})
   const [failed, setFailed] = useState(false)
-  /** 사용자가 돌려서 처음 방향에서 벗어났는지 → "처음 방향으로" 버튼 표시 */
+  /** 사용자가 돌려서 처음 방향에서 벗어났는지 → (멈춘 상태에서) "처음 방향으로" 버튼 표시 */
   const [turned, setTurned] = useState(false)
+  /** 자동 회전 중인지. 움직임 줄이기 설정이면 멈춘 채로 시작 */
+  const canRotate = VIEW.autoRotateSpeed > 0
+  const [playing, setPlaying] = useState(() => canRotate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const playingRef = useRef(playing)
+  const controlsRef = useRef<OrbitControls | null>(null)
+  const togglePlay = () => {
+    const next = !playingRef.current
+    playingRef.current = next
+    if (controlsRef.current) controlsRef.current.autoRotate = next
+    setPlaying(next)
+  }
 
   // 모양·루트 데이터가 실제로 바뀔 때만 다시 그리도록 글자열 열쇠로 비교
   const sceneKey = JSON.stringify([shape ?? null, stops])
@@ -271,8 +284,9 @@ export function Mountain3D({ stops, pins, shape, selected, onSelect, className =
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100)
     const target = new THREE.Vector3(0, full.height * 0.38, 0)
 
-    // 6) 회전 조작 — 끌 때만 돌아감
+    // 6) 회전 조작 — 저절로 천천히 돌고, 끌어서 돌려 볼 수도 있음
     const controls = new OrbitControls(camera, canvas)
+    controlsRef.current = controls
     controls.target.copy(target)
     controls.enableZoom = false
     controls.enablePan = false
@@ -280,8 +294,7 @@ export function Mountain3D({ stops, pins, shape, selected, onSelect, className =
     controls.dampingFactor = 0.08
     controls.minPolarAngle = rad(90 - VIEW.tilt - 14)
     controls.maxPolarAngle = rad(90 - VIEW.tilt + 9)
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    controls.autoRotate = VIEW.autoRotateSpeed > 0 && !reducedMotion
+    controls.autoRotate = playingRef.current
     controls.autoRotateSpeed = VIEW.autoRotateSpeed
 
     let dist = 6
@@ -350,6 +363,7 @@ export function Mountain3D({ stops, pins, shape, selected, onSelect, className =
       ro.disconnect()
       controls.removeEventListener('start', onStart)
       controls.dispose()
+      controlsRef.current = null
       dispose()
       renderer.dispose()
     }
@@ -413,20 +427,38 @@ export function Mountain3D({ stops, pins, shape, selected, onSelect, className =
           )
         })}
 
-      {/* 안내 / 돌린 뒤에는 처음 방향(루트가 보이는 쪽)으로 되돌리기 */}
-      {turned ? (
-        <button
-          type="button"
-          onClick={() => resetRef.current()}
-          className="absolute right-4 bottom-4 z-[2000] rounded-full border border-line bg-surface/80 px-3 py-1.5 text-xs font-medium text-ink backdrop-blur hover:bg-fill-3"
-        >
-          처음 방향으로
-        </button>
-      ) : (
-        <p aria-hidden className="pointer-events-none absolute right-4 bottom-4 z-[2000] rounded-full px-3 py-1.5 text-xs font-medium text-muted">
-          끌어서 돌려 보기
-        </p>
-      )}
+      {/* 안내 + 자동 회전 멈추기/돌리기 · 멈춘 채 돌려 봤으면 처음 방향(루트가 보이는 쪽)으로 되돌리기 */}
+      <div className="absolute right-4 bottom-4 z-[2000] flex items-center gap-1.5">
+        {turned && !playing ? (
+          <button type="button" onClick={() => resetRef.current()} className="rounded-full border border-line bg-surface/80 px-3 py-1.5 text-xs font-medium text-ink backdrop-blur hover:bg-fill-3">
+            처음 방향으로
+          </button>
+        ) : (
+          <p aria-hidden className="pointer-events-none rounded-full px-3 py-1.5 text-xs font-medium text-muted">
+            끌어서 돌려 보기
+          </p>
+        )}
+        {canRotate && (
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-pressed={!playing}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/80 px-3 py-1.5 text-xs font-medium text-ink backdrop-blur hover:bg-fill-3"
+          >
+            {playing ? (
+              <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+                <rect x="1.5" y="1" width="2.4" height="8" rx="0.6" />
+                <rect x="6.1" y="1" width="2.4" height="8" rx="0.6" />
+              </svg>
+            ) : (
+              <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="currentColor">
+                <path d="M2.5 1.2v7.6a.5.5 0 0 0 .76.43l6.2-3.8a.5.5 0 0 0 0-.86l-6.2-3.8a.5.5 0 0 0-.76.43z" />
+              </svg>
+            )}
+            {playing ? '회전 멈추기' : '자동 회전'}
+          </button>
+        )}
+      </div>
     </div>
   )
 }

@@ -4,7 +4,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { api } from '@/api'
 import { isMock } from '@/api/config'
-import { readJSON } from '@/api/storage'
+import { onSpaceChange, readJSON, spaceKey } from '@/api/storage'
 import { pull, push } from '@/api/sync'
 import type { RoleId } from './mock'
 import { dayDiff, demoNow, parseWhen, useRequests, type HandoffCard, type HistoryKind, type HistoryRecord } from './requestStore'
@@ -118,7 +118,7 @@ export const NOTIFICATION_READ_KEY = 'oreum:notifications:read:v1'
 
 /** 브라우저에 저장된 값 읽기 (목업 모드의 "서버 값") */
 export function readLocalReadIds(): string[] {
-  const v = readJSON(NOTIFICATION_READ_KEY)
+  const v = readJSON(spaceKey(NOTIFICATION_READ_KEY))
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
 }
 
@@ -133,6 +133,9 @@ function set(next: ReadonlySet<string>) {
   readIds = next
   listeners.forEach((l) => l())
 }
+
+// 스페이스를 바꾸면 그 스페이스(프로젝트)의 읽음 기록으로
+onSpaceChange(() => set(new Set(isMock ? readLocalReadIds() : [])))
 
 /** 읽음으로 표시 (알림을 눌렀을 때 · "모두 읽음") */
 export function markRead(ids: readonly string[]) {

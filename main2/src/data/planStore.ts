@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { api } from '@/api'
 import { isMock } from '@/api/config'
-import { readJSON } from '@/api/storage'
+import { onSpaceChange, readJSON, spaceKey } from '@/api/storage'
 import { pull, push } from '@/api/sync'
 import type { PlanSource } from '@/api/types'
 import { CHECKPOINTS, PROJECT, ROLE, type RoleId } from './mock'
@@ -26,6 +26,8 @@ export interface Plan {
   date: string
   /** HH:MM */
   time: string
+  /** 시간 단위일 때 넣은 "몇 시간 안에" 값. 바꾸면 date · time 이 지금부터 그만큼 뒤로 맞춰져요 */
+  hours?: number
   roles: PlanRole[]
   /** 산 위 체크포인트 (베이스 캠프와 정상은 빼고) */
   checkpoints: PlanCheckpoint[]
@@ -61,7 +63,7 @@ export function sourceSignature(source: PlanSource) {
 
 /** 브라우저에 저장된 값 읽기 (목업 모드의 "서버 값"). 없거나 이상하면 기본값 */
 export function readLocalPlan(): Plan {
-  const p = readJSON(PLAN_KEY) as Partial<Plan> | null
+  const p = readJSON(spaceKey(PLAN_KEY)) as Partial<Plan> | null
   if (!p || !Array.isArray(p.roles) || !Array.isArray(p.checkpoints) || typeof p.date !== 'string') return DEFAULT_PLAN
   // 예전에 저장한 루트는 예시 기획안으로 만든 것으로 봄 (다시 만들면서 지워지지 않게)
   return { ...DEFAULT_PLAN, generatedFrom: sourceSignature(DEFAULT_SOURCE), ...p } as Plan
@@ -113,6 +115,15 @@ export function resetPlan() {
 }
 
 /** 서버에서 불러오기 (http 모드에서 시작할 때 · 로그인 직후) */
+// 스페이스를 바꾸면 그 스페이스(프로젝트)의 일정으로 — 아직 안 보낸 저장은 먼저 보내요 (http 모드)
+onSpaceChange(() => {
+  if (timer) {
+    clearTimeout(timer)
+    flush()
+  }
+  set(isMock ? readLocalPlan() : DEFAULT_PLAN)
+})
+
 export function hydratePlan() {
   return pull('일정 불러오기', () => api.plan.get(), (p) => set({ ...DEFAULT_PLAN, ...p }))
 }
@@ -153,29 +164,56 @@ export function usePlan(): Plan {
 }
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토']
+const pad = (n: number) => String(n).padStart(2, '0')
 
-/** 마감일을 화면용 글자로: { long: '2026. 12. 03 (목)', short: '12/03 18:00', daysLeft: 9 } */
+/** Date → 'YYYY-MM-DD' (내 시간대 기준) */
+export const toISODate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+
+/** 시간 단위: 지금부터 hours 시간 뒤를 마감으로 (date · time · hours 를 함께 바꿀 값) */
+export function deadlineInHours(hours: number, now = new Date()): Pick<Plan, 'date' | 'time' | 'hours'> {
+  const h = Math.min(MAX_HOURS, Math.max(1, Math.round(hours)))
+  const end = new Date(now.getTime() + h * 3_600_000)
+  return { date: toISODate(end), time: `${pad(end.getHours())}:${pad(end.getMinutes())}`, hours: h }
+}
+
+/** 시간 단위로 넣을 수 있는 최대 시간 (2주) */
+export const MAX_HOURS = 24 * 14
+
+/** 마감일을 화면용 글자로: { long: '2026. 12. 03 (목)', short: '12/03 18:00', daysLeft: 9, hoursLeft: 213 } */
 export function deadlineText(p: Pick<Plan, 'date' | 'time' | 'unit'>) {
   const d = new Date(`${p.date}T00:00:00`)
   const valid = !Number.isNaN(d.getTime())
   const [, m = '', day = ''] = p.date.split('-')
   const today = new Date()
   today.setHours(0, 0, 0, 0)
+  const at = new Date(`${p.date}T${/^\d{2}:\d{2}$/.test(p.time) ? p.time : '00:00'}:00`)
   return {
     weekday: valid ? WEEKDAY[d.getDay()] : '',
     long: valid ? `${p.date.split('-').join('. ')} (${WEEKDAY[d.getDay()]})` : '날짜 없음',
     short: valid ? `${m}/${day} ${p.time}` : '미정',
     daysLeft: valid ? Math.round((d.getTime() - today.getTime()) / 86_400_000) : null,
+    /** 마감 시각까지 남은 시간(올림). 지났으면 음수 */
+    hoursLeft: valid ? Math.ceil((at.getTime() - Date.now()) / 3_600_000) : null,
   }
 }
 
-/** 메인보드 칩: '최종 마감 12/03 (목) 18:00 · 9일 남음' */
+/** 남은 기간 한마디: 일 단위 '9일 남음' · 시간 단위 '20시간 남음' */
+export function leftText(p: Pick<Plan, 'date' | 'time' | 'unit'>) {
+  const d = deadlineText(p)
+  if (p.unit === 'hour') {
+    if (d.hoursLeft === null) return '시간을 넣어 주세요'
+    return d.hoursLeft > 0 ? `${d.hoursLeft}시간 남음` : d.hoursLeft === 0 ? '곧 마감' : `${-d.hoursLeft}시간 지남`
+  }
+  if (d.daysLeft === null) return '날짜를 골라 주세요'
+  return d.daysLeft > 0 ? `${d.daysLeft}일 남음` : d.daysLeft === 0 ? '오늘 마감' : `${-d.daysLeft}일 지남`
+}
+
+/** 메인보드 칩: '최종 마감 12/03 (목) 18:00 · 9일 남음' (시간 단위면 '· 20시간 남음') */
 export function deadlineChip(p: Pick<Plan, 'date' | 'time' | 'unit'>) {
   const d = deadlineText(p)
   if (d.daysLeft === null) return '최종 마감 미정'
   const [date, time] = d.short.split(' ')
-  const left = d.daysLeft > 0 ? `${d.daysLeft}일 남음` : d.daysLeft === 0 ? '오늘 마감' : `${-d.daysLeft}일 지남`
-  return `최종 마감 ${date} (${d.weekday}) ${time} · ${left}`
+  return `최종 마감 ${date} (${d.weekday}) ${time} · ${leftText(p)}`
 }
 
 const md = (d: Date) => `${d.getMonth() + 1}/${String(d.getDate()).padStart(2, '0')}`

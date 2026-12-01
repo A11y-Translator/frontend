@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import { api } from '@/api'
 import { isMock } from '@/api/config'
-import { readJSON, writeJSON } from '@/api/storage'
+import { onSpaceChange, readJSON, spaceKey, writeJSON } from '@/api/storage'
 import { pull, push } from '@/api/sync'
 import type { Attachment } from '@/pages/rooms/roomData'
 import type { RoleId } from './mock'
@@ -35,13 +35,13 @@ const HANDOFFS_KEY = 'oreum:room-handoffs:v1'
 
 /** 브라우저에 저장된 값 읽기 (목업 모드의 "서버 값") */
 export function readLocalMessages(): RoomMessage[] {
-  const list = readJSON(ROOM_MESSAGES_KEY)
+  const list = readJSON(spaceKey(ROOM_MESSAGES_KEY))
   const ok = Array.isArray(list) && list.every((m: Partial<RoomMessage> | null) => m && typeof m.id === 'string' && typeof m.text === 'string' && typeof m.ts === 'number')
   return ok ? (list as RoomMessage[]) : []
 }
 
 function readHandoffs(): Record<string, string> {
-  const v = readJSON(HANDOFFS_KEY)
+  const v = readJSON(spaceKey(HANDOFFS_KEY))
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string>) : {}
 }
 
@@ -58,6 +58,12 @@ function set(next: RoomMessage[]) {
   messages = next
   notify()
 }
+
+// 스페이스를 바꾸면 그 스페이스(프로젝트)의 방 대화로
+onSpaceChange(() => {
+  handoffs = readHandoffs()
+  set(isMock ? readLocalMessages() : [])
+})
 
 /** const messages = useRoomMessages() — 모든 방의 메시지 (보낸 순서) */
 export function useRoomMessages(): RoomMessage[] {
@@ -118,6 +124,6 @@ export function useRoomHandoffs(room: RoleId): Record<string, string> {
 
 export function markHandoff(room: RoleId, messageId: string, cardId: string) {
   handoffs = { ...handoffs, [handoffKey(room, messageId)]: cardId }
-  writeJSON(HANDOFFS_KEY, handoffs)
+  writeJSON(spaceKey(HANDOFFS_KEY), handoffs)
   notify()
 }

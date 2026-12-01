@@ -6,8 +6,9 @@
 //  - 스크롤은 본문(main) 하나만. 페이지 전체(body)는 화면 높이에 고정.
 //  - 본문은 container query 기준(@container)이라 안쪽 화면은 "본문 폭"에 따라 단을 바꿔요 (예: @4xl:grid-cols-2).
 import * as Dialog from '@radix-ui/react-dialog'
-import { useRef, useState } from 'react'
-import { Link, Outlet } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import { rememberPage } from './lastPage'
 import { Sidebar } from './Sidebar'
 import { SidebarResizer } from './SidebarResizer'
 import { useSidebar } from './useSidebar'
@@ -21,6 +22,9 @@ export function AppLayout({ bare = false }: Props) {
   const { mobile, collapsed, setCollapsed, width, setWidth, drawerOpen, setDrawerOpen } = useSidebar()
   const navRef = useRef<HTMLElement>(null)
   const [resizing, setResizing] = useState(false)
+  // 바로 전에 보던 화면 기억 (웹 접근성 검사 결과의 "‹ 이전 화면" 버튼 — ./lastPage)
+  const location = useLocation()
+  useEffect(() => rememberPage(location.pathname + location.search), [location.pathname, location.search])
 
   return (
     <div className="relative flex h-dvh overflow-hidden bg-frame">

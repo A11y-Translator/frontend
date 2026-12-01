@@ -1,50 +1,50 @@
-// Figma "01 메인" — 메인보드 (밝은 테마).
-//  - 위: 프로젝트 이름(캠퍼스 앱) + 최종 마감 칩 · 오른쪽 "+ 넘겨주기"
-//  - 진행 순서 줄: 체크포인트마다 상태(막힘 · 진행 중 · 완료 · ○○부터) — 넘겨주기 카드에서 계산 · "일정 보기 ›" → 흐름 전체 보기
-//  - 흐름 카드: 역할끼리 주고받는 중인 개수(디자인 ⇄ 프론트 ⇄ 백, 막힌 줄은 "막힘") + 오늘 해야 할 일 2개 + 범례
-//  - 방 카드 3개: 디자인 방 / 프론트 방 / 백 방 (새 메시지 · AI 요약 · 최근 자료 · 마지막 메시지 · 보낼 것 / 받을 것)
-// 본문 폭이 좁으면 한 줄로 쌓이고(@4xl 미만), 넓으면 2×2 로 놓입니다.
+// Figma 최종 · "03 메인보드 · warm" (1191:10055) — 메인보드.
+//  - 위: "메인보드" + 최종 마감 칩 · 오른쪽 "요청 보내기" (예전 "+ 넘겨주기" 자리 · 맨 위 "진행 순서" 줄은 뺐어요)
+//  - 2×2 카드: 원정대 흐름 | 디자인 / 백 | 프론트 — 넓은 화면에서는 스크롤 없이 한 화면에 들어가요
+//  - 원정대 흐름: 산길 미니맵(체크포인트 핀 · 정상 깃발 — 핀 색 = 그 구간 상태) + 지금 급한 일 2개 + 범례
+//      · 2번 핀(메인 피드 구간)을 누르면 "2구간 할 일 추천" 시트가 열려요
+//  - 방 카드: 방 이름 › · AI 진행 요약 · 최근 자료 · 마지막 메시지 · 보낼 자료 / 받을 자료
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PROJECT, ROLE, type RoleId } from '@/data/mock'
-import { checkpointRanges, deadlineChip, usePlan } from '@/data/planStore'
+import { ROLE, type RoleId } from '@/data/mock'
+import { checkpointRanges, deadlineChip, deadlineText, usePlan } from '@/data/planStore'
 import { blockedDays, dueShort, dueState, isOpen, routeText, sortByUrgency, statusText, useRequests, type HandoffCard } from '@/data/requestStore'
 import { Page } from '@/layout/Page'
-import { GlassPanel } from '@/ui'
 import { useSoon } from '@/ui/toast'
+import iconFlag from '@/assets/icon-flag.svg'
+import pinFoot from '@/assets/pin-foot.svg'
 import { ROOM_CARDS, type RoomCardData } from './boardData'
 import { SectionTodoSheet } from './SectionTodoSheet'
 
 /** 2구간(메인 피드)에 들어서면 할 일 추천 시트를 열 수 있어요 */
 const SHEET_CHECKPOINT = 2
 
+/** 카드 모양 (Figma: 흰 바탕 · 테두리 · 둥근 24 · 부드러운 그림자) */
+const CARD = 'flex min-w-0 flex-col rounded-3xl border border-line bg-surface shadow-[0_20px_22px_rgb(28_26_23/0.1)]'
+
+/** Figma 배치: (흐름 · 디자인) / (백 · 프론트) */
+const ROOM_ORDER: RoleId[] = ['design', 'back', 'front']
+
 export function MainBoardPage() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const plan = usePlan()
 
   return (
-    <Page>
-      {/* 제목(프로젝트 이름) + 최종 마감 칩 · + 넘겨주기 */}
+    <Page className="@4xl:h-full">
+      {/* 제목 + 최종 마감 칩 (Figma 최종 03 — 요청 보내기는 각 방에서) */}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-[11px] gap-y-2">
-          <h1 className="text-[clamp(22px,1rem+1.2vw,28px)] leading-tight font-bold tracking-[-0.02em] text-ink">{PROJECT.name}</h1>
+          <h1 className="text-[clamp(22px,1rem+1.2vw,28px)] leading-[1.35] font-bold tracking-[-0.025em] text-ink">메인보드</h1>
           <p className="rounded-xl bg-fill-2 px-2.5 py-[5px] text-xs font-medium text-ink">{deadlineChip(plan)}</p>
         </div>
-        <Link
-          to="/requests/new"
-          className="inline-flex items-center gap-1 rounded-full bg-primary px-4 py-2.5 text-[13px] leading-none font-semibold text-on-primary hover:brightness-125"
-        >
-          <span aria-hidden>+</span> 넘겨주기
-        </Link>
       </header>
 
-      <ProgressBar onOpenSection={() => setSheetOpen(true)} />
-
-      <div className="mt-4 grid flex-1 grid-cols-1 gap-4 @4xl:auto-rows-fr @4xl:grid-cols-2">
-        <FlowCard />
-        {ROOM_CARDS.map((card) => (
-          <RoomCard key={card.role} card={card} />
-        ))}
+      <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 @4xl:grid-cols-2 @4xl:grid-rows-[repeat(2,minmax(0,1fr))]">
+        <FlowCard onOpenSection={() => setSheetOpen(true)} />
+        {ROOM_ORDER.map((role) => {
+          const card = ROOM_CARDS.find((c) => c.role === role)
+          return card ? <RoomCard key={role} card={card} /> : null
+        })}
       </div>
 
       <SectionTodoSheet open={sheetOpen} onOpenChange={setSheetOpen} />
@@ -52,146 +52,133 @@ export function MainBoardPage() {
   )
 }
 
-/* ───────── 진행 순서 ───────── */
+/* ───────── 원정대 흐름 ───────── */
 
-type StepState = { kind: 'blocked' | 'progress' | 'done' | 'later'; text: string }
+type StepKind = 'blocked' | 'progress' | 'done' | 'later'
 
-/** 체크포인트 상태: 그 구간 넘겨주기 중 막힌 게 있으면 막힘 → 안 끝난 게 있으면 진행 중 → 다 끝났으면 완료 → 아직이면 "11/25부터" */
-function stepState(no: number, cards: readonly HandoffCard[], range: string): StepState {
+/** 체크포인트 상태: 그 구간 카드 중 막힌 게 있으면 막힘 → 안 끝난 게 있으면 진행 중 → 다 끝났으면 완료 → 아직이면 예정 */
+function stepKind(no: number, cards: readonly HandoffCard[]): StepKind {
   const mine = cards.filter((c) => c.checkpoint === no)
   const open = mine.filter(isOpen)
-  if (open.some((c) => c.blocked)) return { kind: 'blocked', text: '막힘' }
-  if (open.length > 0) return { kind: 'progress', text: '진행 중' }
-  if (mine.length > 0) return { kind: 'done', text: '완료' }
-  return { kind: 'later', text: range ? `${range.split(' – ')[0]}부터` : '예정' }
+  if (open.some((c) => c.blocked)) return 'blocked'
+  if (open.length > 0) return 'progress'
+  if (mine.length > 0) return 'done'
+  return 'later'
 }
 
-const STEP_TONE: Record<StepState['kind'], { dot: string; text: string }> = {
-  blocked: { dot: 'bg-danger', text: 'text-danger' },
-  progress: { dot: 'bg-role-front', text: 'text-role-front' },
-  done: { dot: 'bg-role-back', text: 'text-role-back' },
-  later: { dot: 'bg-fill-3', text: 'text-muted' },
+const STEP_TEXT: Record<StepKind, string> = { blocked: '막힘', progress: '진행 중', done: '완료', later: '예정' }
+// Figma Route / Pin 설명: Head fill — 완료 summit / 막힘 blocked / 지금 text-on-dark / 예정 checkpoint
+const PIN_HEAD: Record<StepKind, string> = {
+  done: 'bg-summit text-ink',
+  blocked: 'bg-blocked text-white',
+  progress: 'border border-summit/20 bg-primary text-summit',
+  later: 'bg-checkpoint text-ink',
 }
 
-function ProgressBar({ onOpenSection }: { onOpenSection: () => void }) {
+/** 산길 위 점들: 왼쪽 아래(출발) → 오른쪽 위(정상), 살짝 물결치며 올라가요. 값은 0~1 비율 */
+function routePoints(n: number) {
+  return Array.from({ length: n }, (_, i) => {
+    const t = n === 1 ? 1 : i / (n - 1)
+    return { x: 0.04 + t * 0.92, y: 0.86 - t * 0.7 + (i % 2 === 0 ? 0.03 : -0.03) * (i === n - 1 ? 0 : 1) }
+  })
+}
+
+/** 점들을 부드러운 곡선으로 (Catmull-Rom → 베지어) */
+function smoothPath(pts: { x: number; y: number }[], w: number, h: number) {
+  const p = pts.map((q) => [q.x * w, q.y * h] as const)
+  if (p.length < 2) return ''
+  let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`
+  for (let i = 0; i < p.length - 1; i++) {
+    const p0 = p[i - 1] ?? p[i]
+    const p1 = p[i]
+    const p2 = p[i + 1]
+    const p3 = p[i + 2] ?? p2
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
+    d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`
+  }
+  return d
+}
+
+function FlowCard({ onOpenSection }: { onOpenSection: () => void }) {
   const plan = usePlan()
   const cards = useRequests()
   const ranges = checkpointRanges(plan)
-
-  return (
-    <nav aria-label="진행 순서" className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-surface px-5 py-3">
-      <span className="text-xs font-medium text-muted">진행 순서</span>
-      <ol className="m-0 flex min-w-0 flex-1 list-none flex-wrap items-center gap-x-2 gap-y-1.5 p-0">
-        {plan.checkpoints.map((c, i) => {
-          const no = i + 1
-          const st = stepState(no, cards, ranges[i])
-          const tone = STEP_TONE[st.kind]
-          const label = (
-            <>
-              <span aria-hidden className={`size-2 shrink-0 rounded-full ${tone.dot}`} />
-              <span className={`text-[13px] font-semibold ${st.kind === 'later' ? 'text-muted' : 'text-ink'}`}>{c.name}</span>
-              <span className={`text-xs font-medium ${tone.text}`}>{st.text}</span>
-            </>
-          )
-          return (
-            <li key={c.id} className="flex items-center gap-2">
-              {i > 0 && <span aria-hidden className="h-px w-[clamp(12px,3vw,48px)] bg-line" />}
-              {no === SHEET_CHECKPOINT ? (
-                <button type="button" onClick={onOpenSection} aria-haspopup="dialog" className="flex items-center gap-1.5 rounded-lg px-1 py-0.5 hover:bg-fill-2">
-                  {label}
-                  <span className="sr-only"> — {no}구간 할 일 추천 열기</span>
-                </button>
-              ) : (
-                <span className="flex items-center gap-1.5 px-1 py-0.5">{label}</span>
-              )}
-            </li>
-          )
-        })}
-      </ol>
-      <Link to="/flow" className="rounded text-xs font-medium text-role-front hover:underline">
-        일정 보기 <span aria-hidden>›</span>
-      </Link>
-    </nav>
-  )
-}
-
-/* ───────── 흐름 (역할끼리 주고받는 것) ───────── */
-
-/** a → b 로 안 끝난 넘겨주기 수와, 그중 막힌 게 있는지 */
-function link(cards: readonly HandoffCard[], from: RoleId, to: RoleId) {
-  const open = cards.filter((c) => isOpen(c) && c.fromRole === from && c.toRole === to)
-  return { count: open.length, blocked: open.some((c) => c.blocked) }
-}
-
-function FlowCard() {
-  const cards = useRequests()
   // 기획안 §7-2 정렬: 막힘·마감 지남 → 마감 임박 → 확인 대기 → 나머지
-  const today = sortByUrgency(cards).slice(0, 2)
-  const pairs: [RoleId, RoleId][] = [
-    ['design', 'front'],
-    ['front', 'back'],
-  ]
+  const urgent = sortByUrgency(cards.filter(isOpen)).slice(0, 2)
+  const steps = plan.checkpoints.map((c, i) => ({ id: c.id, no: i + 1, name: c.name, kind: stepKind(i + 1, cards), range: ranges[i] }))
+  const pts = routePoints(steps.length + 1)
+  const summit = pts[pts.length - 1]
+  const hasBlocked = steps.some((s) => s.kind === 'blocked')
+  const end = deadlineText(plan)
 
   return (
-    <GlassPanel role="region" aria-labelledby="board-flow" className="flex min-w-0 flex-col px-[23px] pt-[22px] pb-[18px]">
+    <section aria-labelledby="board-flow" className={`${CARD} px-[23px] pt-[22px] pb-[18px]`}>
       <div className="flex items-center justify-between gap-2">
-        <h2 id="board-flow" className="text-lg leading-tight font-bold text-ink">
-          흐름
+        <h2 id="board-flow" className="text-[17px] leading-[1.35] font-bold tracking-[-0.025em] text-ink">
+          원정대 흐름
         </h2>
         <Link to="/flow" className="rounded text-xs text-muted hover:text-ink">
           흐름 전체 보기 <span aria-hidden>›</span>
         </Link>
       </div>
 
-      {/* 디자인 ⇄ 프론트 ⇄ 백 */}
-      <div role="list" aria-label="역할끼리 주고받는 중" className="mt-4 flex items-center justify-center gap-1">
-        {(['design', 'front', 'back'] as const).map((role, i) => (
-          <div key={role} role="listitem" className="flex items-center gap-1">
-            {i > 0 && <Arrows left={pairs[i - 1][0]} right={pairs[i - 1][1]} cards={cards} />}
-            <Link
-              to={ROLE[role].path}
-              className="rounded-full px-[clamp(12px,2vw,22px)] py-2.5 text-[13px] font-semibold"
-              style={{ background: ROLE[role].bg, color: ROLE[role].color }}
-            >
-              {ROLE[role].label}
-            </Link>
-          </div>
-        ))}
+      {/* 산길 미니맵 */}
+      <div className="relative mx-auto mt-1 min-h-[150px] w-full max-w-[460px] flex-1">
+        {/* 핀(머리+막대 ≈ 46px)이 위로, 이름이 아래로 나오니 그만큼 안쪽에서 그려요 */}
+        <div className="absolute inset-x-2 top-[50px] bottom-5">
+        <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+          <path d={smoothPath(pts, 100, 100)} fill="none" stroke="var(--color-ink)" strokeWidth="1.4" strokeDasharray="3 2.4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <ol aria-label="체크포인트" className="m-0 list-none p-0">
+          {steps.map((s, i) => {
+            const pt = pts[i]
+            const head = (
+              <span className={`flex size-[18px] items-center justify-center rounded-full font-mono text-[10px] font-medium ${PIN_HEAD[s.kind]}`}>
+                <span aria-hidden>{s.no}</span>
+              </span>
+            )
+            const label = `${s.no}. ${s.name} — ${STEP_TEXT[s.kind]}${s.range ? ` · ${s.range}` : ''}`
+            return (
+              <li key={s.id} className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center" style={{ left: `${pt.x * 100}%`, top: `${pt.y * 100}%` }}>
+                {s.no === SHEET_CHECKPOINT ? (
+                  <button type="button" onClick={onOpenSection} aria-haspopup="dialog" className="rounded-full hover:ring-2 hover:ring-summit" title={`${s.name} · 할 일 추천 보기`}>
+                    {head}
+                    <span className="sr-only">{label} — 할 일 추천 열기</span>
+                  </button>
+                ) : (
+                  <span title={label}>
+                    {head}
+                    <span className="sr-only">{label}</span>
+                  </span>
+                )}
+                <span aria-hidden className="h-6 w-[1.2px] bg-contour" />
+                <img src={pinFoot} alt="" width={6} height={3} />
+                <span aria-hidden className="absolute top-full mt-0.5 text-[10px] leading-[1.35] font-bold whitespace-nowrap text-ink">
+                  {s.name}
+                </span>
+              </li>
+            )
+          })}
+          <li className="absolute flex -translate-x-1/2 -translate-y-full flex-col items-center" style={{ left: `${summit.x * 100}%`, top: `${summit.y * 100}%` }}>
+            <span className="flex size-[18px] items-center justify-center rounded-full border border-line bg-surface">
+              <img src={iconFlag} alt="" width={8.4} height={8.4} />
+            </span>
+            <span aria-hidden className="h-6 w-[1.2px] bg-contour" />
+            <img src={pinFoot} alt="" width={6} height={3} />
+            <span className="absolute top-full mt-0.5 text-[10px] leading-[1.35] font-bold whitespace-nowrap text-ink">
+              완주<span className="sr-only"> (정상 · {end.short})</span>
+            </span>
+          </li>
+        </ol>
+        </div>
       </div>
 
-      {/* 오늘 해야 할 일 */}
-      <h3 className="mt-5 text-xs font-medium text-muted">오늘 해야 할 일</h3>
-      <ul className="m-0 mt-2 flex list-none flex-col gap-1.5 p-0">
-        {today.map((r) => {
-          const due = dueState(r)
-          const tone = r.blocked ? 'blocked' : due === 'today' || due === 'overdue' ? 'due' : 'progress'
-          const right = r.blocked ? `${blockedDays(r)}일째 막힘` : due === 'today' ? `오늘 ${dueShort(r.due).replace(/^오늘\s*/, '')}` : statusText(r)
-          return (
-            <li key={r.id}>
-              <Link
-                to={`/requests/${r.id}`}
-                className={`flex items-center gap-2.5 rounded-xl px-3.5 py-3 ${
-                  tone === 'blocked' ? 'bg-danger/[0.07] hover:bg-danger/[0.11]' : tone === 'due' ? 'bg-due/[0.08] hover:bg-due/[0.12]' : 'bg-fill hover:bg-fill-2'
-                }`}
-              >
-                <span aria-hidden className={`size-2 shrink-0 rounded-full ${tone === 'blocked' ? 'bg-danger' : tone === 'due' ? 'bg-due' : 'bg-role-front'}`} />
-                <span className="min-w-0 flex-1">
-                  <span className="text-sm leading-tight font-semibold text-ink">{r.title}</span>
-                  <span className="ml-2 text-xs text-muted">{routeText(r)}</span>
-                </span>
-                <span className={`shrink-0 text-xs font-semibold ${tone === 'blocked' ? 'text-danger' : tone === 'due' ? 'text-due' : 'text-role-front'}`}>{right}</span>
-              </Link>
-            </li>
-          )
-        })}
-        {today.length === 0 && <li className="px-1 text-xs text-muted">주고받을 것이 없어요. 모두 확인까지 끝났어요.</li>}
-      </ul>
-
-      <ul aria-label="범례" className="m-0 mt-auto flex list-none items-center gap-3.5 self-start p-0 pt-3 text-[11px] text-muted">
+      <ul aria-label="범례" className="m-0 mt-3 flex list-none items-center gap-3.5 self-end p-0 text-[11px] text-muted">
         {[
-          ['bg-danger', '막힘'],
-          ['bg-due', '마감 임박'],
-          ['bg-role-front', '진행 중'],
+          ['bg-primary', '진행 중'],
+          ['bg-summit', '완료'],
+          ...(hasBlocked ? [['bg-blocked', '막힘']] : []),
         ].map(([dot, text]) => (
           <li key={text} className="flex items-center gap-[5px]">
             <span aria-hidden className={`size-1.5 rounded-full ${dot}`} />
@@ -199,45 +186,44 @@ function FlowCard() {
           </li>
         ))}
       </ul>
-    </GlassPanel>
-  )
-}
 
-/** 두 역할 사이 화살표 두 줄: 위 = 왼쪽 → 오른쪽, 아래 = 오른쪽 → 왼쪽. 숫자 = 주고받는 중, 막힌 줄은 "막힘" */
-function Arrows({ left, right, cards }: { left: RoleId; right: RoleId; cards: readonly HandoffCard[] }) {
-  const rows = [
-    { from: left, to: right, dir: 'r' as const, ...link(cards, left, right) },
-    { from: right, to: left, dir: 'l' as const, ...link(cards, right, left) },
-  ]
-  return (
-    <span className="flex w-[clamp(54px,7vw,92px)] flex-col gap-1">
-      {rows.map((r) => {
-        const tone = r.blocked ? 'text-danger' : 'text-muted'
-        const label = r.blocked ? '막힘' : String(r.count)
-        return (
-          <span key={r.dir} className={`flex items-center gap-1 text-[11px] font-semibold ${tone}`}>
-            <span className="sr-only">
-              {ROLE[r.from].label} → {ROLE[r.to].label}: {r.blocked ? '막힘' : `${r.count}건`}
-            </span>
-            <span aria-hidden className="flex w-full items-center gap-1">
-              {r.dir === 'l' && <span>←</span>}
-              <span className={`h-px flex-1 ${r.blocked ? 'bg-danger' : 'bg-line'}`} />
-              <span>{label}</span>
-              <span className={`h-px flex-1 ${r.blocked ? 'bg-danger' : 'bg-line'}`} />
-              {r.dir === 'r' && <span>→</span>}
-            </span>
-          </span>
-        )
-      })}
-    </span>
+      {/* 지금 급한 일 (막힘 → 마감 임박 → 확인 대기) */}
+      <ul aria-label="지금 확인할 일" className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+        {urgent.map((r) => {
+          const due = dueState(r)
+          const tone = r.blocked ? 'blocked' : due === 'today' || due === 'overdue' ? 'due' : 'progress'
+          const right = r.blocked ? `${blockedDays(r)}일째 막힘` : due === 'today' ? `오늘 ${dueShort(r.due).replace(/^오늘\s*/, '')}` : statusText(r)
+          return (
+            <li key={r.id}>
+              <Link to={`/requests/${r.id}`} className="flex items-center justify-between gap-2.5 rounded-xl border border-line bg-canvas px-3.5 py-3 hover:bg-fill-2">
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span aria-hidden className={`size-2 shrink-0 rounded-full ${tone === 'blocked' ? 'bg-danger' : tone === 'due' ? 'bg-due' : 'bg-primary'}`} />
+                  <span className="truncate text-sm leading-[1.35] font-semibold text-ink">{r.title}</span>
+                  <span className="shrink-0 text-xs text-muted">{routeText(r)}</span>
+                </span>
+                <span className={`shrink-0 text-xs font-semibold ${tone === 'blocked' ? 'text-danger' : tone === 'due' ? 'text-due' : 'text-muted'}`}>{right}</span>
+              </Link>
+            </li>
+          )
+        })}
+        {urgent.length === 0 && <li className="px-1 text-xs text-muted">지금 주고받는 일이 없어요. 모두 확인까지 끝났어요.</li>}
+      </ul>
+    </section>
   )
 }
 
 /* ───────── 방(역할) 요약 카드 ───────── */
 
+// Figma: 디자인 = 연두 · 백 = 하늘 · 프론트 = 종이색 AI 요약 칸
+const AI_BOX: Record<RoleId, string> = {
+  design: 'border-[#c7d181] bg-[rgba(242,255,155,0.13)] text-[#646a2f]',
+  back: 'border-[#9acfd1] bg-[rgba(185,252,255,0.13)] text-[#3f6464]',
+  front: 'border-line bg-canvas text-ink',
+}
+
 function RoomCard({ card }: { card: RoomCardData }) {
   const soon = useSoon()
-  // 보낼 것 / 받을 것: 아직 확인이 안 끝난 넘겨주기 카드 수 (기획안 §7-1)
+  // 보낼 자료 / 받을 자료: 아직 확인이 안 끝난 넘겨주기 카드 수 (기획안 §7-1)
   const open = useRequests().filter(isOpen)
   const send = open.filter((c) => c.fromRole === card.role).length
   const receive = open.filter((c) => c.toRole === card.role).length
@@ -245,37 +231,28 @@ function RoomCard({ card }: { card: RoomCardData }) {
   const headingId = `board-room-${card.role}`
 
   return (
-    <GlassPanel role="region" aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4 px-6 py-[22px]">
-      {/* 방 이름 → 그 방으로 · 새 메시지 */}
-      <div className="flex items-center justify-between gap-2">
-        <h2 id={headingId} className="text-lg leading-tight font-bold text-ink">
-          <Link to={role.path} className="inline-flex items-center gap-2 rounded hover:underline">
-            <span aria-hidden className="size-2 rounded-full" style={{ background: role.color }} />
-            {role.label} 방
-          </Link>
-        </h2>
-        <Link to={role.path} className="rounded text-xs text-muted hover:text-ink">
-          새 메시지 {card.newMessages} <span aria-hidden>›</span>
-          <span className="sr-only"> — {role.label} 방으로</span>
+    <section aria-labelledby={headingId} className={`${CARD} gap-4 px-6 py-[22px]`}>
+      {/* 방 이름 › → 그 방으로 */}
+      <h2 id={headingId} className="leading-[1.35]">
+        <Link to={role.path} className="inline-flex items-end gap-1 rounded hover:underline">
+          <span className="text-lg font-semibold tracking-[-0.025em] text-ink">{role.label}</span>
+          <span aria-hidden className="text-xl font-medium text-muted">
+            ›
+          </span>
+          <span className="sr-only"> 방으로 · 새 메시지 {card.newMessages}개</span>
         </Link>
-      </div>
+      </h2>
 
       {/* AI 진행 요약 */}
-      <p className="flex items-center gap-2 rounded-[14px] px-3 py-2.5 text-[13px] leading-tight font-medium text-ink" style={{ background: role.bg }}>
-        <span className="shrink-0 rounded-lg bg-surface px-1.5 py-0.5 font-mono text-[10px] leading-[normal] font-semibold tracking-[0.4px]" style={{ color: role.color }}>
-          AI
-        </span>
-        <span className="min-w-0">{card.aiSummary}</span>
+      <p className={`flex items-center gap-2 rounded-2xl border px-3 py-2.5 text-[13px] leading-[1.35] font-medium ${AI_BOX[card.role]}`}>
+        <span className="shrink-0 rounded-lg bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink">AI</span>
+        <span className="min-w-0 truncate">{card.aiSummary}</span>
       </p>
 
       {/* 가장 최근 자료 (연결할 주소가 아직 없어요) */}
-      <button
-        type="button"
-        onClick={soon(`${card.latestLink.title} 열기`)}
-        className="flex w-full items-center gap-2 rounded-[10px] border border-line py-2 pr-3 pl-2 text-left hover:bg-fill"
-      >
+      <button type="button" onClick={soon(`${card.latestLink.title} 열기`)} className="flex w-full items-center gap-2 rounded-xl border border-line py-2 pr-3 pl-2 text-left hover:bg-fill">
         <MiniThumb />
-        <span className="shrink-0 rounded-[8.5px] bg-fill-2 px-1.5 py-0.5 font-mono text-[10px] leading-[normal] font-medium tracking-[0.4px] text-ink">{card.latestLink.kind}</span>
+        <span className="shrink-0 rounded-lg bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink uppercase">{card.latestLink.kind}</span>
         <span className="min-w-0 truncate text-[13px] font-medium text-ink">{card.latestLink.title}</span>
         <span aria-hidden className="text-xs font-medium text-muted">
           ↗
@@ -288,43 +265,37 @@ function RoomCard({ card }: { card: RoomCardData }) {
           <span className="text-[13px] font-semibold text-ink">{card.lastMessage.title}</span>
           <span className="text-xs text-muted">{card.lastMessage.when}</span>
         </p>
-        <p className="text-sm leading-[1.35] break-keep text-ink">
-          {card.lastMessage.lines.map((line) => (
-            <span key={line} className="block">
-              {line}
-            </span>
-          ))}
+        <p className="line-clamp-2 text-sm leading-[1.35] break-keep whitespace-pre-line text-ink" title={card.lastMessage.lines.join(' ')}>
+          {card.lastMessage.lines.join('\n')}
         </p>
       </div>
 
-      {/* 보낼 것 / 받을 것 */}
+      {/* 보낼 자료 / 받을 자료 */}
       <dl className="m-0 mt-auto flex gap-2.5">
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-2xl bg-primary px-4 py-3 text-white/65">
-          <dt className="text-xs font-medium text-inherit">보낼 것</dt>
-          <dd className="m-0 text-2xl leading-[normal] font-bold tracking-[-0.02em]">
-            {send}
-          </dd>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-2xl border border-primary bg-primary px-4 py-3 text-white/65">
+          <dt className="text-xs font-medium text-inherit">보낼 자료</dt>
+          <dd className="m-0 text-2xl leading-[1.35] font-bold tracking-[-0.025em]">{send}</dd>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-2xl bg-fill px-4 py-3">
-          <dt className="text-xs font-medium text-muted">받을 것</dt>
-          <dd className="m-0 text-2xl leading-[normal] font-bold tracking-[-0.02em] text-ink">{receive}</dd>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-2xl border border-line bg-canvas px-4 py-3">
+          <dt className="text-xs font-medium text-muted">받을 자료</dt>
+          <dd className="m-0 text-2xl leading-[1.35] font-bold tracking-[-0.025em] text-ink">{receive}</dd>
         </div>
       </dl>
-    </GlassPanel>
+    </section>
   )
 }
 
 /** 자료 옆 작은 화면 그림 (피그마 Mini thumb — 도형으로만 된 장식) */
 function MiniThumb() {
-  const bar = 'absolute bg-fill-3'
+  const bar = 'absolute bg-contour'
   return (
-    <span aria-hidden className="relative block h-10 w-14 shrink-0 overflow-hidden rounded-xl border border-line bg-fill">
-      <span className="absolute top-[3px] left-[14px] block h-[49px] w-[30px] rounded-[3px] bg-surface shadow-[0_1px_3px_rgb(0_0_0/0.08)]">
+    <span aria-hidden className="relative block h-10 w-14 shrink-0 overflow-hidden rounded-xl border border-line bg-canvas">
+      <span className="absolute top-[3px] left-[14px] block h-[49px] w-[30px] rounded-[3px] bg-canvas shadow-[0_2px_3px_rgb(28_26_23/0.08)]">
         <span className={`${bar} top-[6.84px] left-[3.8px] h-[2.28px] w-[15.2px] rounded-[2px]`} />
         <span className={`${bar} top-[10.64px] left-[3.8px] h-[1.52px] w-[20.52px] rounded-[2px]`} />
         <span className={`${bar} top-[17.48px] left-[3.8px] h-[4.56px] w-[22.04px] rounded-[1.14px]`} />
         <span className={`${bar} top-[23.56px] left-[3.8px] h-[4.56px] w-[22.04px] rounded-[1.14px]`} />
-        <span className="absolute top-[31.92px] left-[3.8px] h-[5.32px] w-[22.04px] rounded-[1.14px] bg-ink" />
+        <span className="absolute top-[31.92px] left-[3.8px] h-[5.32px] w-[22.04px] rounded-[1.14px] bg-canvas" />
         <span className={`${bar} top-[40.28px] left-[9.12px] h-[1.52px] w-[11.4px] rounded-[2px]`} />
       </span>
     </span>

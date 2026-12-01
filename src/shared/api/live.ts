@@ -8,6 +8,8 @@ import { CAPTURE_H, CAPTURE_W } from '@/shared/mocks/scan'
 
 /** 검사 화면 폭(1440) → 캡처(734px) 좌표로 줄이는 비율 */
 const VIEWPORT_W = 1440
+/** 예전 검사 서버(첫 화면만 찍던 때)의 캡처 높이 — captureHeight 가 없는 결과용 */
+const FIRST_SCREEN_H = (CAPTURE_H / CAPTURE_W) * VIEWPORT_W
 const SCALE = CAPTURE_W / VIEWPORT_W
 
 /** 자주 나오는 axe 규칙의 한국어 문구. 없으면 axe 의 영어 설명을 그대로 씁니다 */
@@ -92,8 +94,8 @@ export function toInspection(projectId: string, requestedUrl: string, version: n
     const category = categoryOf(v.id)
     for (const n of v.nodes) {
       const r = n.rect
-      // 캡처에 보이는 첫 화면(위쪽) 안에 있는 요소만 박스로 표시
-      if (!r || r.y * SCALE > CAPTURE_H) continue
+      // 캡처 이미지 안에 있는 요소는 페이지 어디에 있든 박스로 표시 (캡처는 페이지 전체, 최대 16000px)
+      if (!r || r.y >= (scan.captureHeight ?? FIRST_SCREEN_H)) continue
       label += 1
       overlays.push({
         label,
@@ -210,6 +212,28 @@ export function mergePages(
 }
 
 const pageKey = (u: string) => new URL(u).origin + pathOf(u)
+/** 로그인 화면 주소처럼 보이는 경로 */
+const LOGIN_PATH = /(^|\/)(log-?in|sign-?in|auth|account\/login)(\/|$)/i
+
+/**
+ * 같은 화면 틀에 내용만 다른 페이지인지 (자동으로 찾기에서 하나만 고르려고)
+ *  - 가운데 칸 하나만 다름: /projects/a/inspection · /projects/b/inspection → 같은 틀
+ *  - 마지막 칸만 다르면 둘 다 id 처럼 생겼을 때만: /requests/12 · /requests/13 → 같은 틀
+ *    (/rooms/design · /rooms/front 처럼 이름이 다른 페이지는 다른 화면으로 봐요)
+ */
+function sameTemplate(a: string, b: string) {
+  const ua = new URL(a)
+  const ub = new URL(b)
+  if (ua.origin !== ub.origin) return false
+  const sa = ua.pathname.split('/').filter(Boolean)
+  const sb = ub.pathname.split('/').filter(Boolean)
+  if (sa.length !== sb.length || sa.length < 2) return false
+  const diff = sa.flatMap((s, i) => (s !== sb[i] ? [i] : []))
+  if (diff.length !== 1) return false
+  const i = diff[0]
+  const looksLikeId = (s: string) => /\d/.test(s) || /^[0-9a-f-]{16,}$/i.test(s)
+  return i < sa.length - 1 || (looksLikeId(sa[i]) && looksLikeId(sb[i]))
+}
 
 /** 같은 주소(경로)를 두 번 검사하지 않도록 */
 function uniqueByPath(urls: string[]) {
@@ -240,25 +264,34 @@ export const liveApi: ApiClient = {
     onProgress?.({ done: 0, total: Math.min(MAX_PAGES, fixed.length + discover), page: pathOf(firstUrl) })
     const first = await scanPage(firstUrl)
     if (first.elementCount < 5) throw new Error(BLANK_PAGE)
+    // 로그인 화면으로 넘어간 페이지 (요청한 주소 → 실제로 연 주소)
+    const toLogin: { from: string; to: string }[] = []
+    const noteLogin = (requested: string, s: ScanResult) => {
+      if (pageKey(requested) !== pageKey(s.url) && LOGIN_PATH.test(pathOf(s.url))) toLogin.push({ from: pathOf(requested), to: pathOf(s.url) })
+    }
+    noteLogin(firstUrl, first)
 
     // 2) 나머지 페이지: 입력한 페이지 + 첫 페이지 링크에서 자동으로 찾은 페이지 (중복 빼고 최대 MAX_PAGES)
     // 자동으로 찾기는 이미 넣은 페이지와 겹치지 않는 새 페이지로 discover 개를 채워요
+    // (요청한 첫 주소도 넣어 둬요 — /board 가 /login 으로 넘어가면 /login 의 /board 링크를 또 검사하지 않게)
     const listed = uniqueByPath([first.url, ...fixed.slice(1)])
-    const listedKeys = new Set(listed.map(pageKey))
-    const discovered = discover ? (first.links ?? []).filter((l) => !listedKeys.has(pageKey(l))).slice(0, discover) : []
+    const listedKeys = new Set([...listed, firstUrl].map(pageKey))
+    // 주소 모양이 같은 페이지(/projects/a/inspection · /projects/b/inspection)는 화면도 같아서 하나만 골라요
+    const discovered: string[] = []
+    for (const l of discover ? (first.links ?? []) : []) {
+      if (discovered.length >= discover) break
+      if (listedKeys.has(pageKey(l)) || [...listed, ...discovered].some((u) => sameTemplate(u, l))) continue
+      discovered.push(l)
+    }
     const rest = uniqueByPath([...listed, ...discovered]).slice(1, MAX_PAGES)
     const total = rest.length + 1
 
-    // 한 페이지만이면 예전과 똑같은 결과 (이슈 id 도 그대로)
-    if (total === 1) {
-      onProgress?.({ done: 1, total: 1, page: pathOf(first.url) })
-      return toInspection(project.id, project.url, version, first)
-    }
-
     const scans: (ScanResult | undefined)[] = [first]
     const failed: { url: string; reason: string }[] = []
+    // 실제로 연 화면 — 다른 주소가 같은 화면으로 넘어가면(예: 로그인 화면) 한 번만 결과에 넣어요
+    const opened = new Set([pageKey(first.url)])
     let done = 1
-    onProgress?.({ done, total, page: pathOf(first.url) })
+    if (total > 1) onProgress?.({ done, total, page: pathOf(first.url) })
     let next = 0
     const worker = async () => {
       while (next < rest.length) {
@@ -267,7 +300,11 @@ export const liveApi: ApiClient = {
         try {
           const s = await scanPage(url)
           if (s.elementCount < 5) throw new Error('빈 화면')
-          scans[idx + 1] = s
+          noteLogin(url, s)
+          if (!opened.has(pageKey(s.url))) {
+            opened.add(pageKey(s.url))
+            scans[idx + 1] = s
+          }
         } catch (err) {
           failed.push({ url, reason: err instanceof Error ? err.message : '검사하지 못했어요' })
         }
@@ -277,6 +314,15 @@ export const liveApi: ApiClient = {
     }
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, rest.length) }, worker))
 
-    return mergePages(project.id, project.url, version, scans.filter((s): s is ScanResult => !!s), failed)
+    const ok = scans.filter((s): s is ScanResult => !!s)
+    // 한 화면만 남으면 예전과 똑같은 결과 (이슈 id 도 그대로)
+    const inspection =
+      ok.length === 1 && !failed.length ? toInspection(project.id, project.url, version, first) : mergePages(project.id, project.url, version, ok, failed)
+    if (total === 1) onProgress?.({ done: 1, total: 1, page: pathOf(first.url) })
+    if (!toLogin.length) return inspection
+    const loginWarning =
+      `${[...new Set(toLogin.map((t) => t.from))].join(' · ')} 주소가 로그인 화면(${toLogin[0].to})으로 넘어가서, 로그인 화면을 검사했어요. ` +
+      `'로그인해야 보이는 화면'에서 로그인을 저장한 뒤 다시 검사해 주세요.`
+    return { ...inspection, warning: [loginWarning, inspection.warning].filter(Boolean).join('\n') }
   },
 }

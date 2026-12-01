@@ -10,7 +10,7 @@
 // 팀 스페이스 이름 · 맨 아래 내 이름을 누르면 작은 메뉴가 열려요 (Radix DropdownMenu — 방향키 · Enter · Esc)
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import type { ReactNode, Ref } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { ROLE, ROOMS } from '@/data/mock'
 import { useUnreadCount } from '@/data/notificationStore'
 import { isOpen, useRequests } from '@/data/requestStore'
@@ -83,8 +83,14 @@ const MAIN_MENU = [
   { to: '/notifications', label: '알림', icon: iconBell },
 ] as const
 
+/** 도구: 웹 접근성 검사 (Figma 최종 — 버전 비교는 프론트 방의 "버전 비교" 탭, 상태 화면은 주소 /tools/compare/states 로 가요) */
+const TOOLS: { to: string; label: string; icon: ReactNode; end?: boolean; also?: string[] }[] = [
+  { to: '/a11y', label: '웹 접근성 검사', icon: <img src={iconA11y} alt="" width={12} height={12} className="shrink-0" /> },
+]
+
 export function Sidebar({ collapsed = false, onClose, width, animate = true, ref }: SidebarProps) {
   const drawer = !!onClose
+  const location = useLocation()
   const toast = useToast()
   const user = useSession()?.user
   const workspace = useWorkspace()
@@ -109,22 +115,22 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
         {!collapsed && (
           <div className="flex w-full items-center justify-between px-2">
             {user ? (
-              // 팀 스페이스 고르기 (이름만 바뀌어요 — 스페이스별 데이터는 서버가 붙은 뒤)
+              // 팀 스페이스 고르기 — 스페이스 = 프로젝트라 일정 · 카드 · 방 · 알림 · 접근성 검사가 그 스페이스 것으로 바뀌어요 (api/storage 의 spaceKey)
               <Menu.Root>
                 <Menu.Trigger className="flex min-w-0 items-center gap-1.5 rounded-lg text-sm font-medium text-white">
                   <span className="truncate">{workspace.current.name}</span>
                   <img src={iconDropdown} alt="" width={19} height={19} className="shrink-0" />
-                  <span className="sr-only">, 팀 스페이스 바꾸기</span>
+                  <span className="sr-only">, 프로젝트 바꾸기</span>
                 </Menu.Trigger>
                 <Menu.Portal>
                   <Menu.Content align="start" sideOffset={8} className={`theme-dark ${MENU}`}>
-                    <Menu.Label className={MENU_LABEL}>팀 스페이스</Menu.Label>
+                    <Menu.Label className={MENU_LABEL}>프로젝트</Menu.Label>
                     <Menu.RadioGroup
                       value={workspace.current.id}
                       onValueChange={(id) => {
                         if (id === workspace.current.id) return
                         selectWorkspace(id)
-                        toast(`팀 스페이스를 바꿨어요 · ${workspace.list.find((w) => w.id === id)?.name ?? ''}`)
+                        toast(`프로젝트를 바꿨어요 · ${workspace.list.find((w) => w.id === id)?.name ?? ''}`)
                       }}
                     >
                       {workspace.list.map((w) => (
@@ -140,9 +146,9 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
                     </Menu.RadioGroup>
                     <Menu.Separator className="mx-1 my-1.5 h-px bg-line" />
                     {/* 새 스페이스 만들기는 서버가 있어야 해서 흐리게 두고, 누르면 이유를 알려 줌 */}
-                    <Menu.Item onSelect={() => toast('팀 스페이스 추가는 서버가 연결된 뒤에 할 수 있어요')} className={`${MENU_ITEM} text-muted`}>
+                    <Menu.Item onSelect={() => toast('프로젝트 추가는 서버가 연결된 뒤에 할 수 있어요')} className={`${MENU_ITEM} text-muted`}>
                       <span aria-hidden>+</span>
-                      팀 스페이스 추가하기
+                      프로젝트 추가하기
                       <span className="sr-only"> (서버 연결 뒤에 가능)</span>
                     </Menu.Item>
                   </Menu.Content>
@@ -225,14 +231,22 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
       <div className="w-full">
         <SectionLabel collapsed={collapsed}>도구</SectionLabel>
         <ul className={`flex flex-col gap-1 ${collapsed ? 'items-center' : ''}`}>
-          <li>
-            <NavLink to="/a11y" onClick={onClose} title={collapsed ? '웹 접근성 검사' : undefined} className={({ isActive }) => rowClass(collapsed, isActive)}>
-              <span className={`flex items-center ${collapsed ? '' : 'gap-2.5'}`}>
-                <img src={iconA11y} alt="" width={12} height={12} className="shrink-0" />
-                {collapsed ? <span className="sr-only">웹 접근성 검사</span> : '웹 접근성 검사'}
-              </span>
-            </NavLink>
-          </li>
+          {TOOLS.map((t) => (
+            <li key={t.to}>
+              <NavLink
+                to={t.to}
+                end={t.end}
+                onClick={onClose}
+                title={collapsed ? t.label : undefined}
+                className={({ isActive }) => rowClass(collapsed, isActive || t.also?.some((p) => location.pathname.startsWith(p)) === true)}
+              >
+                <span className={`flex items-center ${collapsed ? '' : 'gap-2.5'}`}>
+                  {t.icon}
+                  {collapsed ? <span className="sr-only">{t.label}</span> : t.label}
+                </span>
+              </NavLink>
+            </li>
+          ))}
         </ul>
       </div>
 

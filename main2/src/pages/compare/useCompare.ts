@@ -77,8 +77,11 @@ export function useCompare(initialShow?: Partial<ShowState>) {
   const placeAt = useCallback((version: VersionId, e: MouseEvent<HTMLElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     const byKeyboard = e.detail === 0
-    const px = byKeyboard ? rect.width / 2 : e.clientX - rect.left
-    const py = byKeyboard ? rect.height / 2 : e.clientY - rect.top
+    // 미리보기는 화면 높이에 따라 작게 그려질 수 있어서(--phone-zoom) 실제 그림 크기(PREVIEW) 기준으로 바꿔요
+    const sx = rect.width ? PREVIEW.w / rect.width : 1
+    const sy = rect.height ? PREVIEW.h / rect.height : 1
+    const px = byKeyboard ? PREVIEW.w / 2 : (e.clientX - rect.left) * sx
+    const py = byKeyboard ? PREVIEW.h / 2 : (e.clientY - rect.top) * sy
     // 핀의 뾰족한 왼쪽 아래 끝이 누른 자리에 오도록
     setDraft({ version, x: clamp(px, 0, PREVIEW.w - PREVIEW.pin - 2), y: clamp(py - PREVIEW.pin, 0, PREVIEW.h - PREVIEW.pin - 2) })
   }, [])

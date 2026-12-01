@@ -13,7 +13,7 @@ import { readLocalMessages, ROOM_MESSAGES_KEY } from '@/data/roomStore'
 import { getAuthor } from '@/data/sessionStore'
 import { isMock } from './config'
 import { http } from './http'
-import { writeJSON } from './storage'
+import { spaceKey, writeJSON } from './storage'
 import type {
   GoogleLoginInput,
   HandoffCard,
@@ -92,7 +92,7 @@ const mockApi: Api = {
   plan: {
     get: () => ok(readLocalPlan()),
     save: (plan) => {
-      writeJSON(PLAN_KEY, plan)
+      writeJSON(spaceKey(PLAN_KEY), plan)
       return ok(plan)
     },
   },
@@ -107,30 +107,30 @@ const mockApi: Api = {
   requests: {
     list: () => ok(readLocalRequests()),
     create: (card) => {
-      writeJSON(REQUESTS_KEY, [...readLocalRequests().filter((c) => c.id !== card.id), card])
+      writeJSON(spaceKey(REQUESTS_KEY), [...readLocalRequests().filter((c) => c.id !== card.id), card])
       return ok(card)
     },
     update: (id, { card }) => {
-      writeJSON(REQUESTS_KEY, readLocalRequests().map((c) => (c.id === id ? card : c)))
+      writeJSON(spaceKey(REQUESTS_KEY), readLocalRequests().map((c) => (c.id === id ? card : c)))
       return ok(card)
     },
     reset: () => {
       const cards = seedRequests()
-      writeJSON(REQUESTS_KEY, cards)
+      writeJSON(spaceKey(REQUESTS_KEY), cards)
       return ok(cards)
     },
   },
   rooms: {
     list: (room) => ok(readLocalMessages().filter((m) => m.room === room)),
     send: (_room, message) => {
-      writeJSON(ROOM_MESSAGES_KEY, [...readLocalMessages(), message])
+      writeJSON(spaceKey(ROOM_MESSAGES_KEY), [...readLocalMessages(), message])
       return ok(message)
     },
   },
   notifications: {
     list: () => ok(deriveNotifications(readLocalRequests(), getAuthor().name, new Set(readLocalReadIds()))),
     markRead: (ids) => {
-      writeJSON(NOTIFICATION_READ_KEY, [...new Set([...readLocalReadIds(), ...ids])])
+      writeJSON(spaceKey(NOTIFICATION_READ_KEY), [...new Set([...readLocalReadIds(), ...ids])])
       return ok(undefined)
     },
   },

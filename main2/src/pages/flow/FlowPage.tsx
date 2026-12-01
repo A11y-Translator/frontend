@@ -1,5 +1,5 @@
 // Figma "01-2 흐름 · 노드 보기" — 흐름 전체 보기 (메인 › 흐름)
-//  - 위: 제목 + 최종 마감 칩 · 노드 보기 / 목록 보기 · + 넘겨주기
+//  - 위: 제목 + 최종 마감 칩 · 노드 보기 / 목록 보기 · 요청 보내기
 //  - 숫자 줄: 진행 중 서비스 · 넘겨주기 · 막힘 · 마감 임박 · 확인 대기 (넘겨주기 카드에서 계산)
 //  - 거르기: 전체 · 디자인 · 프론트 · 백 | 막힘 · 마감 임박 · 확인 대기 · 완료 숨기기
 //  - 단계 줄(기획 → 디자인 → 개발 → 연동 → QA) 아래에 단계별 노드(넘겨주기 카드) + 진행 요약
@@ -25,6 +25,7 @@ import {
   useRequests,
   type HandoffCard,
 } from '@/data/requestStore'
+import { useSession } from '@/data/sessionStore'
 import { Page } from '@/layout/Page'
 import { GhostButton, Mono, PrimaryButton, Segmented } from '@/ui'
 import { useToast } from '@/ui/toast'
@@ -77,6 +78,7 @@ const matchesState = (c: HandoffCard, f: StateFilter) =>
 export function FlowPage() {
   const plan = usePlan()
   const cards = useRequests()
+  const me = useSession()?.user.role ?? 'front'
   const [view, setView] = useState<View>('node')
   const [role, setRole] = useState<RoleFilter>('all')
   const [states, setStates] = useState<StateFilter[]>([])
@@ -124,8 +126,11 @@ export function FlowPage() {
         </div>
         <div className="flex items-center gap-2">
           <Segmented label="보기 방식" options={VIEWS} value={view} onChange={setView} />
-          <Link to="/requests/new" className="inline-flex items-center gap-1 rounded-full bg-primary px-4 py-2.5 text-[13px] leading-none font-semibold text-on-primary hover:brightness-125">
-            <span aria-hidden>+</span> 넘겨주기
+          <Link
+            to={`/requests/new?room=${me}`}
+            className="inline-flex items-center gap-1 rounded-full bg-primary px-4 py-2.5 text-[13px] leading-none font-semibold text-on-primary hover:brightness-125"
+          >
+            요청 보내기
           </Link>
         </div>
       </header>

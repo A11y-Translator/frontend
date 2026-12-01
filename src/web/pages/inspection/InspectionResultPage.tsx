@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { actions, useAppState } from '@/shared/store'
 import { CURRENT_USER_ID, memberById } from '@/shared/mocks'
 import {
@@ -15,10 +15,16 @@ import { CATEGORY_FILTERS, formatScannedAt, isResolved } from '@/web/common/issu
 import { SiteCapture, type SiteCaptureHandle } from '@/web/common/SiteCapture'
 import { IssueSidePanel } from '@/web/pages/issue/IssueSidePanel'
 import { CommentThread } from '@/web/pages/issue/CommentThread'
+import { ScreenPicker, VersionPicker, type ScreenItem, type ScreenVersion } from './ScreenVersionPicker'
+import { ProgressMountain3D } from '@/web/common/ProgressMountain3D'
+import { embedHomeLabel, embedHomeUrl, isEmbedded, notifyOreum } from '@/web/layout/embed'
 import back from '@/shared/assets/figma/chevron-left.svg'
 import refresh from '@/shared/assets/figma/refresh-white.svg'
 import pageIcon from '@/shared/assets/figma/page.svg'
 import './inspection-result.css'
+
+const embedHome = isEmbedded ? embedHomeUrl() : null
+const embedLabel = isEmbedded ? embedHomeLabel() : ''
 
 export default function InspectionResultPage() {
   const { projectId = DEFAULT_PROJECT_ID } = useParams()
@@ -46,6 +52,7 @@ function InspectionResult({
   initialIssue?: string
 }) {
   const state = useAppState()
+  const navigate = useNavigate()
   const project = state.projects.find((p) => p.id === projectId)
   const history =
     state.inspectionHistory[projectId] ??
@@ -107,13 +114,81 @@ function InspectionResult({
       setRechecking(false)
     }
   }
+  // 프로젝트 진행도 (3D 산): 이 버전의 모든 페이지 이슈 중 해결한 비율 + 지난 버전들의 해결률
+  const [showProgress, setShowProgress] = useState(true)
+  const solvedCount = issues.filter(isResolved).length
+  const progress = issues.length ? Math.round((solvedCount / issues.length) * 100) : 0
+  const importantLeft = issues.filter((i) => !isResolved(i) && i.priority === 'high').length
+  const milestones = history
+    .filter((h) => h !== inspection && h.issues.length > 0 && (!inspection || h.version < inspection.version))
+    .slice(-5)
+    .map((h) => ({ label: `v${h.version}`, percent: Math.round((h.issues.filter(isResolved).length / h.issues.length) * 100) }))
   const comments = state.comments.filter((c) => c.issueId === selected?.id)
+
+  /* ── 화면 · 화면별 버전 ── */
+  const choosePage = (p: string) => {
+    setPage(p)
+    setSelectedId(null)
+    setFlash(undefined)
+  }
+  // 첫 주소 화면은 × 없이 '주소 바꾸기'로만 바꿔요
+  const mainPages = new Set([pages[0], project?.url ? pagePathOf(project.url) : undefined])
+  const screens: ScreenItem[] = pages.map((p) => ({
+    page: p,
+    open: issues.filter((i) => i.page === p && !isResolved(i)).length,
+    removable: !mainPages.has(p),
+  }))
+  // 이 화면이 들어 있는 검사만 모아 "이 화면의 버전 1, 2, 3…"
+  const screenVersions: ScreenVersion[] = history
+    .filter((h) => h.pages.includes(page))
+    .map((h, idx) => ({ version: h.version, no: idx + 1, scannedAt: h.scannedAt, issues: h.issues.filter((i) => i.page === page).length }))
+  const screenVersionNo = screenVersions.find((v) => v.version === inspection?.version)?.no
+  const openVersion = (version: number, p: string) =>
+    navigate(`/projects/${encodeURIComponent(projectId)}/inspection?v=${version}&page=${encodeURIComponent(p)}`)
+  const removeScreen = (p: string) => {
+    if (!confirm(`'${p}' 페이지를 삭제할까요?\n모든 버전에서 이 페이지 결과가 지워지고, 다음 재검사부터 검사하지 않아요.`)) return
+    actions.removePage(projectId, p)
+    notifyOreum({ type: 'oreum:a11y-page-removed', page: p })
+    if (p === page) choosePage(pages.find((x) => x !== p) ?? pages[0])
+    setNotice(`'${p}' 페이지를 삭제했어요.`)
+  }
+  const removeVersion = (version: number) => {
+    const target = screenVersions.find((v) => v.version === version)
+    if (!target || !confirm(`'${page}' 페이지의 버전 ${target.no} 결과를 삭제할까요?\n되돌릴 수 없어요.`)) return
+    const rest = screenVersions.filter((v) => v.version !== version)
+    actions.removePageVersion(projectId, version, page)
+    // 보고 있던 버전을 지웠으면 이 화면의 가장 최근 버전으로
+    if (version === inspection?.version && rest.length) openVersion(rest[rest.length - 1].version, page)
+    else setNotice(`'${page}' 페이지의 버전 ${target.no}을 삭제했어요.`)
+  }
+
   return (
     <div className="inspection-result">
       <section className="inspection-result__main" aria-label="검사 결과 화면">
-        <Link to="/" className="inspection-result__back">
-          <img src={back} alt="" width="16" height="16" />홈
-        </Link>
+        {/* Oreum 안에서는 "‹ 이전 화면" = 이 화면에 들어오기 바로 전 Oreum 화면 (이름은 Oreum 이 넘겨줘요) · 따로 열면 이 앱의 홈 */}
+        {isEmbedded ? (
+          embedHome && (
+            <a
+              href={embedHome}
+              target="_top"
+              className="inspection-result__back"
+              title={`${embedLabel}(으)로 돌아가기`}
+              aria-label={`이전 화면, ${embedLabel}(으)로 돌아가기`}
+              onClick={(e) => {
+                // Oreum 이 새로고침 없이 바로 전 화면으로 옮겨요 (안 되면 주소로 이동)
+                e.preventDefault()
+                notifyOreum({ type: 'oreum:a11y-back' })
+              }}
+            >
+              <img src={back} alt="" width="16" height="16" />
+              <span className="inspection-result__back-label">{embedLabel}</span>
+            </a>
+          )
+        ) : (
+          <Link to="/" className="inspection-result__back">
+            <img src={back} alt="" width="16" height="16" />홈
+          </Link>
+        )}
         <header className="inspection-result__header">
           <div>
             <div>
@@ -125,6 +200,15 @@ function InspectionResult({
             <p>
               {(inspection?.url ?? project?.url ?? SITE_URL).replace(/^https?:\/\//, '')} ·{' '}
               {inspection ? formatScannedAt(inspection.scannedAt) : SCAN.scannedAt} 검사
+              {/* Oreum 안에서는 이 프로젝트의 검사 주소를 바꿀 수 있어요 (Oreum 이 주소 넣는 칸을 다시 보여 줌) */}
+              {isEmbedded && (
+                <>
+                  {' · '}
+                  <button type="button" className="inspection-change-url" onClick={() => notifyOreum({ type: 'oreum:a11y-change-url' })}>
+                    주소 바꾸기
+                  </button>
+                </>
+              )}
             </p>
           </div>
           <button
@@ -137,28 +221,65 @@ function InspectionResult({
             {rechecking ? '검사 중…' : '재검사'}
           </button>
         </header>
-        <div className="inspection-result__toolbar">
-          <label className="inspection-page-select">
-            <img src={pageIcon} alt="" width="16" height="16" />
-            <span className="sr-only">검사 페이지</span>
-            <select
-              value={page}
-              onChange={(e) => {
-                setPage(e.target.value)
-                setSelectedId(null)
-                setFlash(undefined)
-              }}
+        {/* 프로젝트 진행도(3D 산)는 Oreum 안에서는 빼요 — Oreum 은 메인보드 · 루트에 원정대 산길이 따로 있어요 (Figma 최종 · 수정) */}
+        {!isEmbedded && (
+        <section aria-labelledby="project-progress-title" className="rounded-2xl bg-white px-6 py-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="project-progress-title" className="text-base font-semibold">
+              프로젝트 진행도 <span className="ml-1 text-[#1d4ed8]">{progress}%</span>
+            </h2>
+            <button
+              type="button"
+              aria-expanded={showProgress}
+              aria-controls="project-progress-body"
+              onClick={() => setShowProgress((v) => !v)}
+              className="rounded-lg px-2 py-1 text-sm text-[#5c6068] hover:bg-[#f4f5f7]"
             >
-              {pages.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-            <span>
-              페이지 {pages.indexOf(page) + 1} / {pages.length}
-            </span>
-          </label>
+              {showProgress ? '접기' : '펼치기'}
+            </button>
+          </div>
+          {showProgress && (
+            <div id="project-progress-body" className="mt-2 grid grid-cols-1 items-center gap-4 @3xl:grid-cols-[minmax(0,1fr)_200px]">
+              <ProgressMountain3D
+                percent={progress}
+                milestones={milestones}
+                seedKey={projectId}
+                label={`프로젝트 진행도 산: 이슈 ${issues.length}개 중 ${solvedCount}개 해결, 정상까지 ${progress}% 올라왔어요.${
+                  milestones.length ? ` 지난 버전 ${milestones.map((m) => `${m.label} ${m.percent}%`).join(', ')}.` : ''
+                }`}
+                className="h-[240px] w-full"
+              />
+              <dl className="grid grid-cols-3 gap-3 text-sm @3xl:grid-cols-1">
+                <div>
+                  <dt className="text-[#5c6068]">해결한 이슈</dt>
+                  <dd className="text-xl font-bold">
+                    {solvedCount}
+                    <span className="text-sm font-medium text-[#5c6068]"> / {issues.length}</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[#5c6068]">남은 중요 이슈</dt>
+                  <dd className="text-xl font-bold text-[#d93636]">{importantLeft}</dd>
+                </div>
+                <div>
+                  <dt className="text-[#5c6068]">검사 버전</dt>
+                  <dd className="text-xl font-bold">{inspection ? `v${inspection.version}` : `v${state.currentVersion}`}</dd>
+                </div>
+                <p className="col-span-3 text-xs text-[#8a8f98] @3xl:col-span-1">끌어서 산을 돌려 볼 수 있어요</p>
+              </dl>
+            </div>
+          )}
+        </section>
+        )}
+        <div className="inspection-result__toolbar">
+          {/* 검사 페이지 고르기 — 목록을 열면 페이지 옆에 작은 × (삭제) */}
+          <ScreenPicker
+            icon={<img src={pageIcon} alt="" width="16" height="16" />}
+            screens={screens}
+            page={page}
+            onSelect={choosePage}
+            onRemove={inspection ? removeScreen : undefined}
+          />
           <button
             type="button"
             role="switch"
@@ -205,27 +326,13 @@ function InspectionResult({
         </div>
         <footer className="inspection-result__footer">
           <span>
-            버전 {inspection?.version ?? requestedVersion ?? state.currentVersion} ·{' '}
+            버전 {screenVersionNo ?? requestedVersion ?? state.currentVersion} ·{' '}
             {inspection?.standard ?? 'WCAG 2.2 AA'} 관련 자동 검사
           </span>
           <div>
-            {history.length > 1 && (
-              <label>
-                검사 버전{' '}
-                <select
-                  aria-label="검사 버전"
-                  value={inspection?.version}
-                  onChange={(e) => {
-                    location.href = `/projects/${encodeURIComponent(projectId)}/inspection?v=${e.target.value}`
-                  }}
-                >
-                  {history.map((h) => (
-                    <option key={h.id} value={h.version}>
-                      버전 {h.version}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {/* 이 페이지의 검사 버전 — 목록을 열면 버전 옆에 작은 × (삭제) */}
+            {screenVersions.length > 1 && (
+              <VersionPicker versions={screenVersions} current={inspection?.version} onSelect={(v) => openVersion(v, page)} onRemove={removeVersion} />
             )}
             <Link to="/report">결과 내보내기</Link>
           </div>
@@ -367,4 +474,14 @@ function InspectionResult({
       </div>
     </div>
   )
+}
+
+/** 전체 주소 → 검사 결과의 화면 키('/board') — shared/api/live.ts 의 pathOf 와 같은 규칙 */
+function pagePathOf(url: string) {
+  try {
+    const u = new URL(url)
+    return (u.pathname.replace(/\/$/, '') || '/') + u.search
+  } catch {
+    return url
+  }
 }

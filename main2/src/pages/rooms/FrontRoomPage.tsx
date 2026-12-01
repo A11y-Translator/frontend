@@ -2,7 +2,7 @@
 import dotStage from '@/assets/rooms/dot-stage-summit.svg'
 import titleDots from '@/assets/rooms/title-dots-all.svg'
 import { Link } from 'react-router-dom'
-import { REQUEST_ENTRY, RoomFeed, RoomShell } from './RoomShell'
+import { REQUEST_ENTRY, RoomFeed, RoomShell, useRequestHref } from './RoomShell'
 import { FlowGroup, NoteCard, SidePanel } from './RoomSidePanel'
 import { FRONT_ROOM } from './roomData'
 import { useRoomFeed } from './useRoomFeed'
@@ -15,6 +15,7 @@ const GITHUB_CHIP_POS =
 
 /** 제목 줄 오른쪽: GitHub 연결 칩 + "요청 보내기" (요청 확인 화면 /requests/:id/review 도 같이 씀) */
 export function FrontRoomHeaderExtra() {
+  const requestHref = useRequestHref('front')
   return (
     <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
       <p className={`flex items-center gap-1.5 rounded-[14px] border border-line bg-fill-3 px-2.5 py-1.5 text-xs leading-normal font-medium whitespace-nowrap text-ink ${GITHUB_CHIP_POS}`}>
@@ -22,7 +23,7 @@ export function FrontRoomHeaderExtra() {
         {FRONT_ROOM.github}
       </p>
       {/* 피그마 방 화면에는 없는 버튼 — 06 요청 보내기 모달로 들어가는 길 */}
-      <Link to="/requests/new?room=front" className={REQUEST_ENTRY}>
+      <Link to={requestHref} className={REQUEST_ENTRY}>
         요청 보내기
       </Link>
     </div>
@@ -45,6 +46,7 @@ export function FrontRoomPage() {
       feed={
         <RoomFeed
           label="프론트 방 대화"
+          room="front"
           items={feed.items}
           live={feed.live}
           handoff={handoff.feed}
