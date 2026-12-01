@@ -1,7 +1,6 @@
-// Figma: R00 기획 · 루트 만들기 (루트 화면) — 시작하기와 같은 "프로젝트 시작하기" 제목 아래에서 루트를 미리 보고 출발합니다.
-//  - 왼쪽: 어두운 "프로젝트 루트" 패널 (3D 산 · 끌어서 회전) + 아래 체크포인트 칩(이름 · 기간)
-//  - 오른쪽: 흰 "루트 상세 내용" (체크포인트 목록 · 수정) / 맨 아래: 루트 수정하기 · 이 루트로 출발하기
-//  - 오른쪽 위: "정상까지 D-14" 칩 + 아바타
+// Figma 최종 · 오름 "추천 루트 · warm" (1191:9401) — 기획안으로 만든 루트를 미리 보고 출발합니다.
+//  - 왼쪽: 어두운 "루트 미리보기 · 체크포인트 N개를 찾았어요" 패널 (3D 산 · 끌어서 회전)
+//  - 오른쪽: 흰 "체크포인트 상세" (0 베이스 캠프 … 정상) + 패널 안 맨 아래: 수정하기 · 이 루트로 출발하기
 //  - 목록의 체크포인트와 산 위 핀이 서로 연결돼요 (하나를 고르면 다른 쪽도 강조)
 //  - "수정하기": 체크포인트 이름 바꾸기 · 순서 바꾸기 · 추가 · 삭제 → 산 위 루트와 핀이 바로 따라 바뀜
 //    (체크포인트는 planStore 에 저장 — AI 추천 결과가 달라져도 같은 방식으로 산에 반영됩니다)
@@ -9,12 +8,11 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { SUMMIT } from '@/data/mock'
 import { errorMessage } from '@/api/http'
-import { checkpointRanges, deadlineText, MAX_CHECKPOINTS, recommendRoute, updatePlan, usePlan, type PlanCheckpoint } from '@/data/planStore'
+import { deadlineText, MAX_CHECKPOINTS, recommendRoute, updatePlan, usePlan, type PlanCheckpoint } from '@/data/planStore'
 import { Page } from '@/layout/Page'
 import { AiChip, GhostButton, GlassPanel, Mono, PageHeader, PrimaryButton } from '@/ui'
 import { useToast } from '@/ui/toast'
 import { makeRouteStops, Mountain3D, type PinInfo } from './Mountain3D'
-import { StartTopBar } from './StartTopBar'
 
 const ROW = 'flex w-full flex-col items-start gap-1 border px-[15px] py-[11.5px] text-left transition-colors'
 const rowClass = (on: boolean) => `${ROW} ${on ? 'border-ink/40 bg-fill-3' : 'border-line bg-fill hover:bg-fill-3'}`
@@ -30,7 +28,6 @@ export function RouteMapPage() {
   const [restoring, setRestoring] = useState(false)
   const toggle = (id: string) => setSelected((cur) => (cur === id ? null : id))
   const cps = plan.checkpoints
-  const ranges = useMemo(() => checkpointRanges(plan), [plan])
 
   // 체크포인트 목록 → 산 위 위치(stops)와 핀. 목록이 바뀌면 자동으로 다시 계산돼요.
   const stops = useMemo(() => makeRouteStops(cps.map((c) => ({ id: c.id }))), [cps])
@@ -85,57 +82,30 @@ export function RouteMapPage() {
 
   return (
     <Page>
-      <StartTopBar showDday />
-      <PageHeader title="프로젝트 시작하기" sub="기획안을 기반으로 프로젝트 완주길을 생성합니다." />
+      <PageHeader title="추천 루트" sub="기획안을 바탕으로 루트를 생성했어요. 루트는 직접 수정도 가능해요." />
 
       <div className="mt-[clamp(16px,3vh,24px)] grid min-h-0 flex-1 grid-cols-1 items-stretch gap-[19px] @4xl:grid-cols-[minmax(0,1fr)_316px]">
         {/* 프로젝트 루트 (3D 산) — Figma 에서도 이 패널만 어두워요 */}
         <section
           aria-labelledby="route-preview-title"
-          className="theme-dark relative flex h-[clamp(420px,70vh,640px)] flex-col overflow-hidden rounded-[32px]"
+          className="theme-dark relative flex h-[clamp(420px,70vh,640px)] flex-col overflow-hidden rounded-[32px] @4xl:h-auto @4xl:min-h-[420px]"
           style={{ backgroundImage: 'radial-gradient(90% 70% at 50% 0%, rgb(140 128 119 / 0.42), rgb(140 128 119 / 0) 70%), linear-gradient(180deg, #24201d 0%, #1b1816 100%)' }}
         >
-          <div className="pointer-events-none relative z-10 flex items-start justify-between gap-3 px-7 pt-6">
-            <h2 id="route-preview-title" className="text-lg leading-tight font-bold tracking-[-0.02em] text-ink">
-              프로젝트 루트
+          <div className="pointer-events-none relative z-10 flex flex-col gap-1 px-7 pt-6">
+            <p className="text-xs font-medium text-muted">루트 미리보기</p>
+            <h2 id="route-preview-title" aria-live="polite" className="text-lg leading-tight font-bold tracking-[-0.02em] text-ink">
+              {cps.length > 0 ? `체크포인트 ${cps.length}개를 찾았어요` : '체크포인트가 아직 없어요'}
             </h2>
-            <p aria-live="polite" className="flex items-center gap-1.5 rounded-full bg-fill-3 px-2.5 py-1 text-[11px] font-medium text-ink">
-              <span aria-hidden className="size-1.5 rounded-full bg-summit" />
-              {cps.length > 0 ? `기획안에서 자동으로 찾았어요 · 체크포인트 ${cps.length}개` : '체크포인트가 아직 없어요'}
-            </p>
           </div>
-          <Mountain3D stops={stops} pins={pins} selected={selected} onSelect={toggle} className="-mt-4 min-h-0 flex-1" />
-
-          {/* 체크포인트 칩: 이름 · 기간 (누르면 산 위 핀도 강조) */}
-          <ol aria-label="체크포인트 기간" className="relative z-10 flex flex-wrap gap-2 px-5 pb-5">
-            {cps.map((c, i) => {
-              const on = selected === c.id
-              return (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => toggle(c.id)}
-                    className={`flex flex-col items-start gap-0.5 rounded-xl px-3 py-2 text-left transition-colors ${on ? 'bg-fill-3 ring-1 ring-summit/70' : 'bg-fill-2 hover:bg-fill-3'}`}
-                  >
-                    <span className="flex items-center gap-1.5 text-xs font-bold text-ink">
-                      <span aria-hidden className="size-1.5 rounded-full bg-checkpoint" />
-                      {i + 1} · {c.name || '이름 없음'}
-                    </span>
-                    <Mono className="text-[11px] text-muted">{ranges[i]}</Mono>
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
+          <Mountain3D stops={stops} pins={pins} selected={selected} onSelect={toggle} className="-mt-4 min-h-0 flex-1 pb-4" />
         </section>
 
-        {/* 오른쪽: 루트 상세 내용 + 버튼 */}
-        <div className="flex min-w-0 flex-col gap-4">
-          <GlassPanel className="flex min-h-0 flex-1 flex-col gap-4 px-5 pt-6 pb-[18px]">
+        {/* 오른쪽: 체크포인트 상세 + (패널 안 맨 아래) 버튼 */}
+        <div className="flex min-w-0 flex-col">
+          <GlassPanel className="flex min-h-0 flex-1 flex-col gap-4 px-5 pt-6 pb-5">
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-ink">루트 상세 내용</h2>
+                <h2 className="text-base font-bold text-ink">체크포인트 상세</h2>
                 <AiChip />
               </div>
               <p className="text-xs text-muted">
@@ -143,15 +113,14 @@ export function RouteMapPage() {
               </p>
             </div>
 
-            <ol className="flex flex-col gap-[9.6px] overflow-y-auto">
+            <ol className="flex min-h-0 flex-1 flex-col gap-[9.6px] overflow-y-auto">
               {/* 0 · 베이스 캠프 (출발) — 고정 */}
               <li>
                 <button type="button" aria-pressed={selected === 'start'} onClick={() => toggle('start')} className={`${rowClass(selected === 'start')} rounded-xl`}>
                   <span className="flex items-center gap-1.5 leading-none">
-                    <Mono className="text-[11.5px] text-muted">S</Mono>
-                    <span className="text-[12.5px] font-bold text-ink">출발 · 베이스 캠프</span>
+                    <Mono className="text-[11.5px] text-muted">0</Mono>
+                    <span className="text-[12.5px] font-bold text-ink">베이스 캠프</span>
                   </span>
-                  <Mono className="text-[10.5px] text-muted">오늘</Mono>
                 </button>
               </li>
 
@@ -162,10 +131,9 @@ export function RouteMapPage() {
                     <li key={c.id}>
                       <button type="button" aria-pressed={on} onClick={() => toggle(c.id)} className={`${rowClass(on)} rounded-xl`}>
                         <span className="flex items-center gap-1.5 leading-none">
-                          <Mono className="text-[11.5px] text-checkpoint-text">{i + 1}</Mono>
+                          <Mono className="text-[11.5px] text-muted">{i + 1}</Mono>
                           <span className="text-[12.5px] font-bold text-ink">{c.name}</span>
                         </span>
-                        <Mono className="text-[10.5px] text-muted">{ranges[i]}</Mono>
                       </button>
                     </li>
                   )
@@ -209,36 +177,44 @@ export function RouteMapPage() {
                 </li>
               )}
 
-              {/* 정상 — 고정 (마감일은 시작하기에서 정한 값) */}
+              {/* 정상 — 고정 (마감일은 시작하기에서 정한 값) · Figma: 어두운 칸 */}
               <li>
-                <button type="button" aria-pressed={selected === 'summit'} onClick={() => toggle('summit')} className={`${rowClass(selected === 'summit')} rounded-2xl`}>
-                  <span className="flex items-center gap-1.5 text-[12.5px] leading-none font-bold">
-                    <span aria-hidden className="size-2 rounded-full bg-summit" />
-                    <span className="text-ink">정상 · {SUMMIT.name}</span>
+                <button
+                  type="button"
+                  aria-pressed={selected === 'summit'}
+                  onClick={() => toggle('summit')}
+                  className={`theme-dark flex w-full flex-col items-start gap-1 rounded-xl px-[15px] py-[11.5px] text-left transition ${selected === 'summit' ? 'ring-2 ring-summit/70' : 'hover:brightness-125'}`}
+                  style={{ background: 'linear-gradient(135deg, #2a2522 0%, #1b1816 100%)' }}
+                >
+                  <span className="text-[12.5px] leading-none font-bold text-ink">
+                    정상 <span className="ml-1 font-semibold">{SUMMIT.name}</span>
                   </span>
                   <Mono className="text-[10.5px] text-muted">{deadline.short}</Mono>
                 </button>
               </li>
             </ol>
-          </GlassPanel>
 
-          {editing ? (
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <GhostButton onClick={() => void restore()} disabled={restoring} aria-busy={restoring || undefined} className="disabled:opacity-50">
-                {restoring ? '불러오는 중…' : '추천으로 되돌리기'}
-              </GhostButton>
-              <PrimaryButton onClick={finishEdit}>수정 완료</PrimaryButton>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <GhostButton onClick={() => setEditing(true)} className="bg-surface">
-                루트 수정하기
-              </GhostButton>
-              <PrimaryButton onClick={() => navigate('/board')}>
-                이 루트로 출발하기 <span aria-hidden className="ml-1.5">→</span>
-              </PrimaryButton>
-            </div>
-          )}
+            {/* 버튼: 패널 안 맨 아래 (Figma) */}
+            {editing ? (
+              <div className="grid grid-cols-2 gap-2">
+                <GhostButton onClick={() => void restore()} disabled={restoring} aria-busy={restoring || undefined} className="px-3! disabled:opacity-50">
+                  {restoring ? '불러오는 중…' : '추천으로 되돌리기'}
+                </GhostButton>
+                <PrimaryButton onClick={finishEdit} className="px-3!">
+                  수정 완료
+                </PrimaryButton>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <GhostButton onClick={() => setEditing(true)} className="bg-surface px-3!">
+                  수정하기
+                </GhostButton>
+                <PrimaryButton onClick={() => navigate('/board')} className="px-3!">
+                  이 루트로 출발하기
+                </PrimaryButton>
+              </div>
+            )}
+          </GlassPanel>
         </div>
       </div>
     </Page>

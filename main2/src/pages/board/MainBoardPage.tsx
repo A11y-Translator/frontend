@@ -9,7 +9,6 @@ import { Link } from 'react-router-dom'
 import { ROLE, type RoleId } from '@/data/mock'
 import { checkpointRanges, deadlineChip, deadlineText, usePlan } from '@/data/planStore'
 import { blockedDays, dueShort, dueState, isOpen, routeText, sortByUrgency, statusText, useRequests, type HandoffCard } from '@/data/requestStore'
-import { useSession } from '@/data/sessionStore'
 import { Page } from '@/layout/Page'
 import { useSoon } from '@/ui/toast'
 import iconFlag from '@/assets/icon-flag.svg'
@@ -29,22 +28,15 @@ const ROOM_ORDER: RoleId[] = ['design', 'back', 'front']
 export function MainBoardPage() {
   const [sheetOpen, setSheetOpen] = useState(false)
   const plan = usePlan()
-  const me = useSession()?.user.role ?? 'front'
 
   return (
     <Page className="@4xl:h-full">
-      {/* 제목 + 최종 마감 칩 · 요청 보내기 */}
-      <header className="flex flex-wrap items-center justify-between gap-3 pt-[clamp(0px,2.2vh,24px)]">
+      {/* 제목 + 최종 마감 칩 (Figma 최종 03 — 요청 보내기는 각 방에서) */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-[11px] gap-y-2">
           <h1 className="text-[clamp(22px,1rem+1.2vw,28px)] leading-[1.35] font-bold tracking-[-0.025em] text-ink">메인보드</h1>
           <p className="rounded-xl bg-fill-2 px-2.5 py-[5px] text-xs font-medium text-ink">{deadlineChip(plan)}</p>
         </div>
-        <Link
-          to={`/requests/new?room=${me}`}
-          className="inline-flex items-center gap-1 rounded-full bg-primary px-4 py-2.5 text-[13px] leading-none font-semibold text-on-primary hover:brightness-125"
-        >
-          요청 보내기
-        </Link>
       </header>
 
       <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-4 @4xl:grid-cols-2 @4xl:grid-rows-[repeat(2,minmax(0,1fr))]">

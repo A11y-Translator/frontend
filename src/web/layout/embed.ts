@@ -26,11 +26,18 @@ export function embedHomeUrl() {
   return url && /^https?:\/\//.test(url) ? url : null
 }
 
+/** "‹ 이전 화면" 버튼 글자 — Oreum 이 넘겨준 화면 이름 (예: '프론트' · '요청 상세'). 없으면 메인보드 */
+export function embedHomeLabel() {
+  return (remember('homeLabel', null) ?? '메인보드').slice(0, 40)
+}
+
 /** Oreum(바깥 창)에 알리기 — 검사 결과 프로젝트 id · 실패 · "주소 바꾸기" 요청. 받는 쪽은 보낸 곳(origin)을 확인해요 */
 export type OreumMessage =
   | { type: 'oreum:a11y-project'; projectId?: string; url: string }
   | { type: 'oreum:a11y-error'; message: string }
   | { type: 'oreum:a11y-change-url' }
+  /** "‹ 이전 화면" — Oreum 이 새로고침 없이 바로 전 화면으로 옮겨요 */
+  | { type: 'oreum:a11y-back' }
   /** 검사 결과에서 화면을 뺐어요 — Oreum 의 "페이지 직접 추가" 목록에서도 빼요 (page = '/rooms/all' 같은 경로) */
   | { type: 'oreum:a11y-page-removed'; page: string }
 export function notifyOreum(message: OreumMessage) {

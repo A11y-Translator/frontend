@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from 'react'
 import { api } from '@/api'
 import { isMock } from '@/api/config'
-import { readJSON } from '@/api/storage'
+import { onSpaceChange, readJSON, spaceKey } from '@/api/storage'
 import { pull, push } from '@/api/sync'
 import { ROLE, type RoleId } from './mock'
 
@@ -269,7 +269,7 @@ export const REQUESTS_KEY = 'oreum:requests:v1'
 
 /** 브라우저에 저장된 값 읽기 (목업 모드의 "서버 값"). 없거나 이상하면 예시 데이터 */
 export function readLocalRequests(): HandoffCard[] {
-  const list = readJSON(REQUESTS_KEY)
+  const list = readJSON(spaceKey(REQUESTS_KEY))
   if (list === null) return seedRequests()
   const ok =
     Array.isArray(list) &&
@@ -285,6 +285,9 @@ function set(next: HandoffCard[]) {
   cards = next
   listeners.forEach((l) => l())
 }
+
+// 스페이스를 바꾸면 그 스페이스(프로젝트)의 넘겨주기 카드로
+onSpaceChange(() => set(isMock ? readLocalRequests() : []))
 
 /** 카드 하나만 갈아 끼움 (서버가 돌려준 값 · 되돌리기) */
 const replace = (id: string, card: HandoffCard) => set(cards.map((c) => (c.id === id ? card : c)))

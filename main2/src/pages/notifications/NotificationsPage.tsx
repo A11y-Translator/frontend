@@ -60,7 +60,8 @@ export function NotificationsPage() {
   }
 
   return (
-    <Page>
+    // 넓은 화면: 본문 높이에 맞추고 알림 목록만 안에서 스크롤 — 제목 · 걸러 보기는 늘 보여요
+    <Page className="@4xl:h-full">
       <PageHeader
         title="알림"
         sub={unread.length > 0 ? `안 읽은 알림이 ${unread.length}개 있어요.` : '새 알림이 없어요.'}
@@ -71,7 +72,7 @@ export function NotificationsPage() {
         }
       />
 
-      <GlassPanel className="mt-6 flex w-full max-w-[860px] flex-col gap-4 p-[clamp(16px,2.2cqw,24px)]">
+      <GlassPanel className="mt-[clamp(14px,2.4vh,22px)] flex w-full max-w-[860px] flex-col gap-4 p-[clamp(16px,2.2cqw,24px)] @4xl:min-h-0 @4xl:flex-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Segmented label="알림 걸러 보기" options={options} value={filter} onChange={setFilter} />
           {/* 걸러 본 결과를 화면낭독기에도 알림 */}
@@ -80,6 +81,8 @@ export function NotificationsPage() {
           </p>
         </div>
 
+        {/* 목록이 길면 이 칸 안에서만 스크롤 (키보드로도 스크롤할 수 있게 tabIndex) */}
+        <div role="region" aria-label="알림 목록" tabIndex={0} className="-mx-1 flex flex-col gap-4 rounded-xl px-1 @4xl:min-h-0 @4xl:flex-1 @4xl:overflow-y-auto">
         {groups.length === 0 ? (
           <div className="flex flex-col items-center gap-1.5 px-4 py-12 text-center">
             <p className="text-[15px] font-semibold text-ink">{EMPTY[filter].title}</p>
@@ -93,6 +96,7 @@ export function NotificationsPage() {
         ) : (
           groups.map((group) => <Group key={group.title} title={group.title} items={group.items} />)
         )}
+        </div>
       </GlassPanel>
     </Page>
   )

@@ -1,4 +1,4 @@
-// 피그마 "11 전체 방" — 세 방의 소식이 한곳에 모이는 방 + 오른쪽 "방별 상황" · 오른쪽 위 방 바로가기(전체 · 디자인 · 프론트 · 백).
+// Figma 최종 · 오름 "05 전체 원정대" — 세 방의 소식이 한곳에 모이는 방 + 오른쪽 "원정대 상황".
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ROLE } from '@/data/mock'
@@ -47,18 +47,6 @@ export function AllRoomPage() {
       count={ALL_ROOM.count}
       gap="tight"
       icon={<img src={titleDots} alt="" className="h-[7px] w-[27px] shrink-0" />}
-      headerExtra={
-        <nav aria-label="방 바로가기" className="ml-auto flex items-center gap-0.5 rounded-[14px] bg-fill-2 p-[3px]">
-          <span aria-current="page" className="rounded-[11px] bg-surface px-2.5 py-1 text-xs font-semibold text-ink shadow-sm">
-            전체
-          </span>
-          {(['design', 'front', 'back'] as const).map((r) => (
-            <Link key={r} to={ROLE[r].path} className="rounded-[11px] px-2.5 py-1 text-xs font-medium text-muted hover:text-ink">
-              {ROLE[r].label}
-            </Link>
-          ))}
-        </nav>
-      }
       feed={
         <RoomFeed
           label="전체 원정대 대화"
@@ -89,7 +77,7 @@ export function AllRoomPage() {
                       <span className="flex items-center gap-2">
                         <span aria-hidden className="size-[9px] rounded-full" style={{ background: role.color }} />
                         <span className="text-[15px] font-bold text-ink">
-                          {role.label} 방<span className="sr-only">으로 이동</span>
+                          {role.label}<span className="sr-only"> 방으로 이동</span>
                         </span>
                       </span>
                       <span className="flex items-center gap-2">

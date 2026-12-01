@@ -17,13 +17,14 @@ import { IssueSidePanel } from '@/web/pages/issue/IssueSidePanel'
 import { CommentThread } from '@/web/pages/issue/CommentThread'
 import { ScreenPicker, VersionPicker, type ScreenItem, type ScreenVersion } from './ScreenVersionPicker'
 import { ProgressMountain3D } from '@/web/common/ProgressMountain3D'
-import { embedHomeUrl, isEmbedded, notifyOreum } from '@/web/layout/embed'
+import { embedHomeLabel, embedHomeUrl, isEmbedded, notifyOreum } from '@/web/layout/embed'
 import back from '@/shared/assets/figma/chevron-left.svg'
 import refresh from '@/shared/assets/figma/refresh-white.svg'
 import pageIcon from '@/shared/assets/figma/page.svg'
 import './inspection-result.css'
 
 const embedHome = isEmbedded ? embedHomeUrl() : null
+const embedLabel = isEmbedded ? embedHomeLabel() : ''
 
 export default function InspectionResultPage() {
   const { projectId = DEFAULT_PROJECT_ID } = useParams()
@@ -164,11 +165,23 @@ function InspectionResult({
   return (
     <div className="inspection-result">
       <section className="inspection-result__main" aria-label="검사 결과 화면">
-        {/* Oreum 안에서는 "홈" = Oreum 메인보드 (바깥 창을 옮겨요) · 따로 열면 이 앱의 홈 */}
+        {/* Oreum 안에서는 "‹ 이전 화면" = 이 화면에 들어오기 바로 전 Oreum 화면 (이름은 Oreum 이 넘겨줘요) · 따로 열면 이 앱의 홈 */}
         {isEmbedded ? (
           embedHome && (
-            <a href={embedHome} target="_top" className="inspection-result__back">
-              <img src={back} alt="" width="16" height="16" />홈
+            <a
+              href={embedHome}
+              target="_top"
+              className="inspection-result__back"
+              title={`${embedLabel}(으)로 돌아가기`}
+              aria-label={`이전 화면, ${embedLabel}(으)로 돌아가기`}
+              onClick={(e) => {
+                // Oreum 이 새로고침 없이 바로 전 화면으로 옮겨요 (안 되면 주소로 이동)
+                e.preventDefault()
+                notifyOreum({ type: 'oreum:a11y-back' })
+              }}
+            >
+              <img src={back} alt="" width="16" height="16" />
+              <span className="inspection-result__back-label">{embedLabel}</span>
             </a>
           )
         ) : (

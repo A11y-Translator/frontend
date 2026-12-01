@@ -19,7 +19,7 @@ export function CompareStatesPage() {
 
   return (
     <Page>
-      <header className="flex flex-wrap items-center justify-between gap-3 pt-[clamp(0px,2vh,18px)]">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[clamp(20px,1rem+0.8vw,24px)] leading-[1.35] font-bold tracking-[-0.025em] text-ink">버전 비교 · 상태별 화면</h1>
         <div className="flex flex-wrap items-center gap-2">
           <Link to="/tools/compare?state=error" className="rounded-full border border-line px-3.5 py-2 text-[13px] font-semibold text-ink hover:bg-fill-2">

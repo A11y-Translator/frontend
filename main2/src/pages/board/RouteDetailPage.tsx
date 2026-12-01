@@ -173,7 +173,7 @@ export function RouteDetailPage() {
       </div>
 
       {/* 보기 전환 (오른쪽 아래) — 지도를 쓸 수 있을 때만 */}
-      <div className={`relative z-10 hidden justify-end pr-12 pb-[58px] ${mapOk ? '@5xl:flex' : ''} ${shown === 'map' ? '-mt-1' : 'mt-6'}`}>
+      <div className={`relative z-10 hidden justify-end pr-12 pb-5 ${mapOk ? '@5xl:flex' : ''} ${shown === 'map' ? '-mt-1' : 'mt-6'}`}>
         <div role="group" aria-label="보기 전환" className="grid h-9 w-[208px] grid-cols-2 items-center rounded-xl border border-line bg-fill p-[3px]">
           {ROUTE_VIEWS.map((v) => {
             const on = v.value === view

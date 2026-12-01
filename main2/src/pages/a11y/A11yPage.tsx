@@ -12,9 +12,12 @@
 //  - 검사 주소 · 연결된 main1 프로젝트 id 는 지금은 이 브라우저에 저장 (서버가 붙으면 프로젝트 정보에 저장)
 //  - main1 주소는 .env 의 VITE_A11Y_URL 로 바꿀 수 있어요 (기본: http://localhost:5173 = main1 의 npm run dev).
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { readJSON, removeKey, writeJSON } from '@/api/storage'
-import { PROJECT } from '@/data/mock'
-import { GlassPanel, PrimaryButton } from '@/ui'
+import { currentSpace, readJSON, removeKey, spaceKey, writeJSON } from '@/api/storage'
+import { PROJECT, WORKSPACES } from '@/data/mock'
+import { useWorkspace } from '@/data/sessionStore'
+import { lastPage, pageName } from '@/layout/lastPage'
+import { useNavigate } from 'react-router-dom'
+import { GlassPanel, PageHeader, PrimaryButton } from '@/ui'
 
 const A11Y_URL = (import.meta.env.VITE_A11Y_URL as string | undefined)?.replace(/\/$/, '') || 'http://localhost:5173'
 const A11Y_ORIGIN = new URL(A11Y_URL).origin
@@ -29,6 +32,7 @@ interface A11ySetting {
   /** 직접 추가한 페이지 (전체 주소) */
   extra?: string[]
 }
+/** 스페이스(= 프로젝트)마다 따로 저장 — spaceKey(KEY) */
 const KEY = 'oreum:a11y:v1'
 /** 한 번에 검사하는 최대 페이지 수 (main1 의 MAX_PAGES 와 같음) */
 const MAX_PAGES = 10
@@ -38,12 +42,12 @@ const MAX_PAGES = 10
  */
 const RESET = import.meta.env.DEV && new URLSearchParams(window.location.search).has('reset')
 if (RESET) {
-  removeKey(KEY)
+  removeKey(spaceKey(KEY))
   window.history.replaceState(window.history.state, '', window.location.pathname)
 }
 
 const load = (): A11ySetting | null => {
-  const v = readJSON(KEY) as Partial<A11ySetting> | null
+  const v = readJSON(spaceKey(KEY)) as Partial<A11ySetting> | null
   if (!v || typeof v.url !== 'string') return null
   return {
     url: v.url,
@@ -53,17 +57,25 @@ const load = (): A11ySetting | null => {
   }
 }
 
-const home = () => `${window.location.origin}/board`
+/** 검사 앱에 만들 프로젝트 이름 — 기본 스페이스는 이 프로젝트 이름(캠퍼스 앱), 다른 스페이스는 그 스페이스 이름 */
+function projectName() {
+  const id = currentSpace()
+  return id === WORKSPACES[0].id ? PROJECT.name : (WORKSPACES.find((w) => w.id === id)?.name ?? PROJECT.name)
+}
+
+/** "‹ 이전 화면" 버튼이 갈 곳 — 이 화면에 들어오기 바로 전 화면 (없으면 메인보드) · 글자는 짧은 화면 이름 */
+const home = () => `${window.location.origin}${lastPage()}`
+const homeLabel = () => pageName(lastPage())
 const q = (v: string) => encodeURIComponent(v)
 /** 검사 결과 화면 */
-const resultUrl = (projectId: string) => `${A11Y_URL}/projects/${q(projectId)}/inspection?project=${q(projectId)}&home=${q(home())}`
+const resultUrl = (projectId: string) => `${A11Y_URL}/projects/${q(projectId)}/inspection?project=${q(projectId)}&home=${q(home())}&homeLabel=${q(homeLabel())}`
 /** 실제 검사 → 끝나면 결과 화면으로 */
 const scanUrl = (s: A11ySetting) => {
   const extra = (s.extra ?? []).slice(0, MAX_PAGES - 1)
   const discover = s.discover === false ? 0 : Math.max(0, MAX_PAGES - 1 - extra.length)
   return (
-    `${A11Y_URL}/embed/inspect?url=${q(s.url)}&name=${q(PROJECT.name)}${s.projectId ? `&project=${q(s.projectId)}` : ''}` +
-    `&discover=${discover}${extra.length ? `&extra=${q(extra.join('\n'))}` : ''}&home=${q(home())}`
+    `${A11Y_URL}/embed/inspect?url=${q(s.url)}&name=${q(projectName())}${s.projectId ? `&project=${q(s.projectId)}` : ''}` +
+    `&discover=${discover}${extra.length ? `&extra=${q(extra.join('\n'))}` : ''}&home=${q(home())}&homeLabel=${q(homeLabel())}`
   )
 }
 
@@ -110,6 +122,7 @@ let main1Reset = false
 
 export function A11yPage() {
   const [resetting, setResetting] = useState(RESET && !main1Reset)
+  const space = useWorkspace().current
   return (
     <>
       {resetting && (
@@ -123,12 +136,16 @@ export function A11yPage() {
           }}
         />
       )}
-      <A11yPageInner />
+      {/* 스페이스를 바꾸면 그 스페이스(프로젝트)의 검사 설정 · 결과로 새로 그려요 */}
+      <A11yPageInner key={space.id} />
     </>
   )
 }
 
 function A11yPageInner() {
+  const navigate = useNavigate()
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
   const [status, setStatus] = useState<Status>('checking')
   const [attempt, setAttempt] = useState(0)
   const [setting, setSetting] = useState<A11ySetting | null>(load)
@@ -138,7 +155,7 @@ function A11yPageInner() {
   const save = (next: A11ySetting) => {
     settingRef.current = next
     setSetting(next)
-    writeJSON(KEY, next)
+    writeJSON(spaceKey(KEY), next)
   }
 
   // 검사 앱(main1)이 켜져 있는지 확인 — 꺼져 있으면 빈 화면 대신 안내를 보여 줘요
@@ -170,6 +187,9 @@ function A11yPageInner() {
         setView({ kind: 'result' })
       } else if (data.type === 'oreum:a11y-error') {
         setView({ kind: 'setup', error: data.message ?? '검사하지 못했어요.' })
+      } else if (data.type === 'oreum:a11y-back') {
+        // 검사 결과의 "‹ 이전 화면" — 새로고침 없이 바로 전 화면으로
+        navigateRef.current(lastPage())
       } else if (data.type === 'oreum:a11y-change-url') {
         setView({ kind: 'setup' })
       }
@@ -309,14 +329,10 @@ function UrlSetup({
   }
 
   return (
-    <div className="flex min-h-full w-full items-center justify-center px-(--gutter) py-10">
-      <GlassPanel className="flex w-full max-w-[600px] flex-col gap-5 p-[clamp(22px,3vw,36px)]">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="text-[clamp(20px,1rem+0.8vw,24px)] leading-[1.35] font-bold tracking-[-0.025em] text-ink">웹 접근성 검사</h1>
-          <p className="text-sm leading-relaxed text-muted">
-            {PROJECT.name} 화면의 주소를 넣으면 브라우저로 열어서 접근성 문제(WCAG 2.2 AA)를 찾아 줘요.
-          </p>
-        </div>
+    // 다른 화면처럼 제목을 맨 위에 두고(가운데 정렬 X), 그 아래 입력 칸 — 열었을 때 한눈에 보이게
+    <div className="flex min-h-full w-full flex-col gap-[clamp(14px,2.4vh,22px)] px-(--gutter) pt-(--page-top) pb-6">
+      <PageHeader title="웹 접근성 검사" sub={`${projectName()} 화면의 주소를 넣으면 브라우저로 열어서 접근성 문제(WCAG 2.2 AA)를 찾아 줘요.`} />
+      <GlassPanel className="flex w-full max-w-[760px] flex-col gap-[clamp(14px,2.2vh,20px)] p-[clamp(18px,2.4vw,28px)]">
 
         <form noValidate onSubmit={submit} className="flex flex-col gap-4">
           {/* 검사 주소 */}

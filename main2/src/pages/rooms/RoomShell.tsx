@@ -1,5 +1,5 @@
 // 방(원정대 채널) 공통 틀 — 전체 · 디자인 · 프론트 · 백 방이 모두 이 틀을 씁니다.
-// (피그마 "11 전체 방 / 03 디자인 방 / 05 프론트 방": 제목 → 왼쪽 대화 패널 + 오른쪽 패널)
+// (Figma 최종 · 오름 "05 전체 원정대 / 06 디자인 / 07 프론트": 제목 → 왼쪽 대화 패널 + 오른쪽 패널)
 //
 // ── 쓰는 법 ─────────────────────────────────────────────────────────────
 //   const feed = useRoomFeed(FRONT_ROOM.feed, 'front')   // ./useRoomFeed — 예시 대화 + 보낸 메시지 + 넘겨주기 이벤트
@@ -67,10 +67,6 @@ export function RoomShell({ title, count, icon, headerExtra, feed, side, gap = '
             <span className="sr-only">인원 </span>
             {count}
           </p>
-          {/* 기획 문서 ↗ — 모든 방 제목 옆 (Figma 03 · 07 · 11). 기획안은 시작하기 화면에 있어요 */}
-          <Link to="/start" className="ml-1 inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-fill-2">
-            기획 문서 <span aria-hidden>↗</span>
-          </Link>
         </div>
         {headerExtra}
       </header>

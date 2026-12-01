@@ -95,8 +95,11 @@
    */
   --sidebar-w: clamp(240px, 16.6vw, 256px);
   --gutter: clamp(16px, 2.1vw, 30px);
-  /* 화면 맨 위 ~ 제목 사이 여백 — 모든 화면이 같은 높이에서 시작하도록 한 곳에서 정함 (피그마는 82px 인 화면도 있지만 너무 떠 보여서 통일) */
-  --page-top: clamp(16px, 3.4vh, 32px);
+  /* 화면 맨 위 ~ 제목 사이 여백 — 모든 화면이 같은 높이에서 시작하도록 한 곳에서 정함.
+     제목을 위로 붙여 한 화면에 더 많이 보이게 (예전 16~32px → 18~27px · 너무 붙지 않게 살짝 띄움) */
+  --page-top: clamp(18px, 3vh, 27px);
+  /* 버전 비교 휴대폰 미리보기(240×500) 크기 — 화면 높이가 낮을수록 작게 (아래 @media) */
+  --phone-zoom: 1;
   color-scheme: light;
 }
 
@@ -158,5 +161,22 @@
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* 화면 높이가 낮은 노트북에서도 버전 비교가 한 화면에 들어오게 미리보기를 줄여요 */
+@media (max-height: 880px) {
+  :root {
+    --phone-zoom: 0.9;
+  }
+}
+@media (max-height: 800px) {
+  :root {
+    --phone-zoom: 0.78;
+  }
+}
+@media (max-height: 740px) {
+  :root {
+    --phone-zoom: 0.66;
   }
 }

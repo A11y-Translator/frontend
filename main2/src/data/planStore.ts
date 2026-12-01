@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { api } from '@/api'
 import { isMock } from '@/api/config'
-import { readJSON } from '@/api/storage'
+import { onSpaceChange, readJSON, spaceKey } from '@/api/storage'
 import { pull, push } from '@/api/sync'
 import type { PlanSource } from '@/api/types'
 import { CHECKPOINTS, PROJECT, ROLE, type RoleId } from './mock'
@@ -63,7 +63,7 @@ export function sourceSignature(source: PlanSource) {
 
 /** 브라우저에 저장된 값 읽기 (목업 모드의 "서버 값"). 없거나 이상하면 기본값 */
 export function readLocalPlan(): Plan {
-  const p = readJSON(PLAN_KEY) as Partial<Plan> | null
+  const p = readJSON(spaceKey(PLAN_KEY)) as Partial<Plan> | null
   if (!p || !Array.isArray(p.roles) || !Array.isArray(p.checkpoints) || typeof p.date !== 'string') return DEFAULT_PLAN
   // 예전에 저장한 루트는 예시 기획안으로 만든 것으로 봄 (다시 만들면서 지워지지 않게)
   return { ...DEFAULT_PLAN, generatedFrom: sourceSignature(DEFAULT_SOURCE), ...p } as Plan
@@ -115,6 +115,15 @@ export function resetPlan() {
 }
 
 /** 서버에서 불러오기 (http 모드에서 시작할 때 · 로그인 직후) */
+// 스페이스를 바꾸면 그 스페이스(프로젝트)의 일정으로 — 아직 안 보낸 저장은 먼저 보내요 (http 모드)
+onSpaceChange(() => {
+  if (timer) {
+    clearTimeout(timer)
+    flush()
+  }
+  set(isMock ? readLocalPlan() : DEFAULT_PLAN)
+})
+
 export function hydratePlan() {
   return pull('일정 불러오기', () => api.plan.get(), (p) => set({ ...DEFAULT_PLAN, ...p }))
 }

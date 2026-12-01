@@ -21,8 +21,19 @@
   align-items: center;
   gap: 4px;
   align-self: flex-start;
+  /* 화면 이름이 길어도 한 줄 — 넘치면 … (전체 이름은 title · aria-label) */
+  max-width: min(260px, 100%);
   font-size: 15px;
   color: #5c6068;
+}
+.inspection-result__back img {
+  flex: none;
+}
+.inspection-result__back-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .inspection-result__header {
   display: flex;

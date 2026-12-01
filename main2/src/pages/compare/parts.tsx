@@ -37,7 +37,7 @@ export function CompareShell({ variant, children }: { variant: Tone; children: R
           <h1 className="text-[clamp(22px,1rem+1.2vw,28px)] leading-[1.2] font-bold tracking-[-0.02em] whitespace-nowrap text-ink">
             {/* 방 이름을 누르면 프론트 방(대화)으로 돌아가요 */}
             <Link to="/rooms/front" className="rounded hover:underline" aria-label={`${ROOM.name} 방으로 돌아가기`}>
-              {simple ? `${ROOM.name} 방` : ROOM.name}
+              {ROOM.name}
             </Link>
             <span className="sr-only"> · 버전 비교</span>
           </h1>
@@ -70,22 +70,7 @@ export function CompareShell({ variant, children }: { variant: Tone; children: R
         </nav>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {/* 디자인이 두 가지라 서로 오갈 수 있게 (어느 쪽을 쓸지 정해지면 지워요) */}
-          <nav aria-label="버전 비교 시안" className="flex items-center gap-0.5 rounded-[14px] border border-dashed border-ink/20 p-0.5">
-            {VARIANTS.map((v) => {
-              const on = v.id === variant
-              return (
-                <Link
-                  key={v.id}
-                  to={v.to}
-                  aria-current={on ? 'page' : undefined}
-                  className={`rounded-[11px] px-2.5 py-1 text-xs whitespace-nowrap ${on ? 'bg-fill-3 font-bold text-ink' : 'font-medium text-muted hover:text-ink'}`}
-                >
-                  {v.label}
-                </Link>
-              )
-            })}
-          </nav>
+          {/* 기본/심플 전환은 뺐어요 (Figma 최종 12 에 없음) — 심플 화면은 주소 /rooms/front/compare-simple 로 볼 수 있어요 */}
           <p className="flex items-center gap-1.5 rounded-[14px] border border-line bg-fill-3 px-2.5 py-1.5 text-xs leading-none font-medium whitespace-nowrap text-ink">
             <img src={dotGithub} alt="" className="size-[7px]" />
             {GITHUB_STATUS}
@@ -201,7 +186,8 @@ function Wireframe({ version, tone }: { version: VersionId; tone: Tone }) {
  */
 export function PhonePreview({ layers, tone, children }: { layers: { version: VersionId; opacity?: number }[]; tone: Tone; children?: ReactNode }) {
   return (
-    <div className="relative h-[500px] w-[240px] shrink-0 overflow-clip rounded-[22px] border bg-white font-sans" style={{ borderColor: TONE[tone].border }}>
+    // zoom: 화면 높이가 낮으면 미리보기를 조금 작게 (styles/index.css 의 --phone-zoom) — 스크롤 없이 한눈에
+    <div className="relative h-[500px] w-[240px] shrink-0 overflow-clip rounded-[22px] border bg-white font-sans" style={{ borderColor: TONE[tone].border, zoom: 'var(--phone-zoom, 1)' }}>
       {layers.map((l, i) => (
         <div key={`${l.version}-${i}`} role="img" aria-label={VERSIONS[l.version].alt} className="absolute inset-0 bg-white" style={{ opacity: l.opacity ?? 1 }}>
           <Wireframe version={l.version} tone={tone} />

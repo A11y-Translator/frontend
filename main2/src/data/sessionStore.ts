@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { api } from '@/api'
 import { setAuthToken, setUnauthorizedHandler } from '@/api/http'
-import { readJSON, removeKey, writeJSON } from '@/api/storage'
+import { notifySpaceChange, readJSON, removeKey, writeJSON } from '@/api/storage'
 import { pull } from '@/api/sync'
 import { ME, WORKSPACES, type RoleId } from './mock'
 
@@ -112,11 +112,14 @@ export function signOut() {
   setSession(null)
 }
 
-/** 보여 줄 팀 스페이스 바꾸기 (이름만 바뀌어요 — 스페이스별 데이터는 서버가 붙은 뒤) */
+/** 보여 줄 팀 스페이스 바꾸기 — 스페이스마다 데이터가 따로예요 (목업: api/storage 의 spaceKey · 서버: 스페이스별 API) */
 export function selectWorkspace(id: string) {
   if (!state.workspaces.some((w) => w.id === id)) return
+  if (id === state.workspaceId) return
   writeJSON(WORKSPACE_KEY, id)
   set({ workspaceId: id })
+  // 스페이스 = 프로젝트: 일정 · 카드 · 방 · 알림 · 접근성 검사를 그 스페이스 것으로 다시 읽어요
+  notifySpaceChange()
 }
 
 // 토큰이 만료되면(401) 로그아웃 → 라우터가 로그인 화면으로 보냄
