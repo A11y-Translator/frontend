@@ -1,7 +1,8 @@
 // 공용 부품 — 모든 화면이 같은 모양을 쓰도록 여기서 가져다 씁니다.
 // (피그마 "최종 3 · 다듬음" 의 유리 패널 · 카드 · 칩 · 버튼)
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
-import { ROLE, type RoleId } from '@/data/mock'
+import { roleInfo } from '@/data/roles'
+import type { TeamRoleId } from '@/data/roles'
 
 type DivProps = HTMLAttributes<HTMLDivElement>
 
@@ -115,16 +116,16 @@ export function AiChip() {
 }
 
 /** 역할 색 점 (디자인 연두 · 프론트 연보라 · 백 하늘) */
-export function RoleDot({ role, className = '' }: { role: RoleId; className?: string }) {
-  return <span aria-hidden className={`inline-block size-2 shrink-0 rounded-full ${className}`} style={{ background: ROLE[role].color }} />
+export function RoleDot({ role, className = '' }: { role: TeamRoleId; className?: string }) {
+  return <span aria-hidden className={`inline-block size-2 shrink-0 rounded-full ${className}`} style={{ background: roleInfo(role).color }} />
 }
 
 /** 역할 칩 (디자인 2명) */
-export function RoleChip({ role, children }: { role: RoleId; children: ReactNode }) {
+export function RoleChip({ role, children }: { role: TeamRoleId; children: ReactNode }) {
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-[14px] px-2.5 py-1.5 text-[13px] font-semibold whitespace-nowrap"
-      style={{ background: ROLE[role].bg, color: ROLE[role].color }}
+      style={{ background: roleInfo(role).bg, color: roleInfo(role).color }}
     >
       <RoleDot role={role} />
       {children}

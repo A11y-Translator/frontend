@@ -55,7 +55,7 @@ export function RequestReviewPage() {
       headerExtra={<FrontRoomHeaderExtra />}
       feed={
         <RoomFeed
-          label="프론트 방 대화"
+          label="FE 방 대화"
           items={feed.items}
           live={feed.live}
           composer={{ placeholder: FRONT_ROOM.placeholder, onSend: (text) => feed.send(text) }}
@@ -72,7 +72,7 @@ export function RequestReviewPage() {
                   <h2 className="text-sm leading-normal font-semibold text-ink">요청을 찾을 수 없어요</h2>
                   <p className="text-[13px] leading-normal text-muted">주소를 다시 확인해 주세요. 지금 확인할 것은 오른쪽 “받을 것”에 있어요.</p>
                   <Link to="/rooms/front" className={REQUEST_ENTRY}>
-                    프론트 방으로
+                    FE 방으로
                   </Link>
                 </div>
               )}

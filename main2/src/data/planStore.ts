@@ -4,10 +4,10 @@
 import { useSyncExternalStore } from 'react'
 import { api } from '@/api'
 import { isMock } from '@/api/config'
-import { onSpaceChange, readJSON, spaceKey } from '@/api/storage'
+import { currentSpace, onSpaceChange, readJSON, spaceKey } from '@/api/storage'
 import { pull, push } from '@/api/sync'
 import type { PlanSource } from '@/api/types'
-import { CHECKPOINTS, PROJECT, ROLE, type RoleId } from './mock'
+import { DEMO_SPACES, CHECKPOINTS, PROJECT, ROLE, type RoleId } from './mock'
 
 export interface PlanRole {
   id: string
@@ -33,6 +33,8 @@ export interface Plan {
   checkpoints: PlanCheckpoint[]
   /** 지금 루트를 만든 기획안의 표시(sourceSignature). 같은 기획안이면 고쳐 둔 루트를 다시 만들지 않아요 */
   generatedFrom?: string
+  /** 루트를 정하고 "이 루트로 출발하기"를 눌렀는지. false = 아직 시작하기 중인 새 프로젝트 (없으면 이미 진행 중으로 봐요) */
+  started?: boolean
 }
 
 /** 체크포인트는 최대 8개 (피그마 메모: "체크포인트는 최대 8개 까지만") */
@@ -64,9 +66,13 @@ export function sourceSignature(source: PlanSource) {
 /** 브라우저에 저장된 값 읽기 (목업 모드의 "서버 값"). 없거나 이상하면 기본값 */
 export function readLocalPlan(): Plan {
   const p = readJSON(spaceKey(PLAN_KEY)) as Partial<Plan> | null
-  if (!p || !Array.isArray(p.roles) || !Array.isArray(p.checkpoints) || typeof p.date !== 'string') return DEFAULT_PLAN
+  // 저장된 일정이 없으면: 예시 프로젝트는 진행 중, 그 밖(새 프로젝트)은 시작하기부터
+  if (!p || !Array.isArray(p.roles) || !Array.isArray(p.checkpoints) || typeof p.date !== 'string')
+    return DEMO_SPACES.has(currentSpace()) ? DEFAULT_PLAN : { ...DEFAULT_PLAN, started: false }
   // 예전에 저장한 루트는 예시 기획안으로 만든 것으로 봄 (다시 만들면서 지워지지 않게)
-  return { ...DEFAULT_PLAN, generatedFrom: sourceSignature(DEFAULT_SOURCE), ...p } as Plan
+  // 기본 역할 이름은 지금 이름으로 (예전에 '프론트' · '백' 으로 저장한 일정도 FE · BE 로 보이게)
+  const roles = p.roles.map((r: PlanRole) => (r.role ? { ...r, label: ROLE[r.role].label } : r))
+  return { ...DEFAULT_PLAN, generatedFrom: sourceSignature(DEFAULT_SOURCE), ...p, roles } as Plan
 }
 
 let plan = isMock ? readLocalPlan() : DEFAULT_PLAN
@@ -108,6 +114,20 @@ function save(next: Plan) {
 
 export function updatePlan(change: Partial<Plan> | ((p: Plan) => Partial<Plan>)) {
   save({ ...plan, ...(typeof change === 'function' ? change(plan) : change) })
+}
+
+/** 지금 일정 (화면 밖에서 읽기) */
+export const getPlan = () => plan
+
+/** 이미 진행 중인 프로젝트인지 — 아니면(새 프로젝트) 시작하기를 보여 줘요 */
+export const isStarted = (p: Pick<Plan, 'started'> = plan) => p.started !== false
+
+/** 프로젝트에 들어가면 먼저 보일 화면: 진행 중이면 메인보드, 새 프로젝트면 시작하기 */
+export const projectHome = () => (isStarted() ? '/board' : '/start')
+
+/** "이 루트로 출발하기" — 이제부터 이 프로젝트는 메인보드부터 */
+export function markStarted() {
+  if (!isStarted()) updatePlan({ started: true })
 }
 
 export function resetPlan() {

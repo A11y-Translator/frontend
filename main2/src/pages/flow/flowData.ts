@@ -1,7 +1,6 @@
 // 01-2 흐름 · 노드 보기 — 서비스 단계(기획 · 디자인 · 개발 · 연동 · QA)
 // [예시 값] 단계 이름 · 기간 · 진행률(7/10 처럼 단계 안 할 일 수)은 아직 서버에 없어서 여기 둡니다.
 // 서버가 단계 목록(GET /phases)을 주면 이 파일만 바꾸면 돼요. 노드(넘겨주기 카드)는 requestStore 의 진짜 값을 씁니다.
-import type { RoleId } from '@/data/mock'
 import type { HandoffCard } from '@/data/requestStore'
 
 export type PhaseId = 'plan' | 'design' | 'dev' | 'integration' | 'qa'
@@ -29,6 +28,6 @@ export const PHASES: Phase[] = [
 
 /** 넘겨주기 카드가 놓이는 단계: 디자인이 끼면 디자인 단계, 프론트 ↔ 백은 개발 단계 (서버가 단계를 주면 그 값) */
 export function phaseOf(card: Pick<HandoffCard, 'fromRole' | 'toRole'>): PhaseId {
-  const roles: RoleId[] = [card.fromRole, card.toRole]
+  const roles: string[] = [card.fromRole, card.toRole]
   return roles.includes('design') ? 'design' : 'dev'
 }

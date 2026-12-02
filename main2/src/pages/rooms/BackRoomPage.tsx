@@ -49,12 +49,13 @@ export function BackRoomPage() {
 
   return (
     <RoomShell
+      room="back"
       title={BACK_ROOM.title}
       count={BACK_ROOM.count}
       icon={<img src={dotBack} alt="" className="size-[7px] shrink-0" />}
       feed={
         <RoomFeed
-          label="백 방 대화"
+          label="BE 방 대화"
           room="back"
           items={feed.items}
           live={feed.live}

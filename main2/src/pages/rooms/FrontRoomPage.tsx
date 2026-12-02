@@ -38,6 +38,7 @@ export function FrontRoomPage() {
 
   return (
     <RoomShell
+      room="front"
       title={FRONT_ROOM.title}
       count={FRONT_ROOM.count}
       // 피그마 그대로 세 점 아이콘 (프론트 방 제목도 같은 그림을 씀)
@@ -45,7 +46,7 @@ export function FrontRoomPage() {
       headerExtra={<FrontRoomHeaderExtra />}
       feed={
         <RoomFeed
-          label="프론트 방 대화"
+          label="FE 방 대화"
           room="front"
           items={feed.items}
           live={feed.live}

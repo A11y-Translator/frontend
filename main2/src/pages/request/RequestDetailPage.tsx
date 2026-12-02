@@ -3,7 +3,6 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import thumbSummary from '@/assets/request/thumb-result-summary.svg'
-import { ROLE } from '@/data/mock'
 import { usePlan } from '@/data/planStore'
 import {
   acceptProposedDate,
@@ -25,6 +24,7 @@ import { useToast } from '@/ui/toast'
 import { FIELD_INPUT, RequestStepper, RoleAvatar, RouteChips } from './requestParts'
 import { requestPath, type RecordTone } from './requestData'
 import { recordsOf, stepsOf, summaryOf } from './requestView'
+import { roleInfo } from '@/data/roles'
 
 // 기록 종류 칩의 색 (요청 · 질문 / 수락 / 전달 · 다시 전달 / 수정 요청 / 확인 / 막힘)
 const TONE: Record<RecordTone, string> = {
@@ -56,7 +56,7 @@ export function RequestDetailPage() {
   if (!card) return <RequestNotFound />
 
   // 돌아갈 곳: 요청으로 시작했으면 요청한(받는) 방, 넘겨주기로 시작했으면 보낸 방
-  const back = ROLE[card.origin === 'request' ? card.toRole : card.fromRole]
+  const back = roleInfo(card.origin === 'request' ? card.toRole : card.fromRole)
   const records = recordsOf(card)
   const summary = summaryOf(card)
   const checkpoint = plan.checkpoints[card.checkpoint - 1]?.name
@@ -260,8 +260,8 @@ function RequestActions({ card }: { card: HandoffCard }) {
     }
   }
 
-  const from = `보내는 쪽 · ${ROLE[card.fromRole].label} ${card.maker}`
-  const to = `받는 쪽 · ${ROLE[card.toRole].label} ${card.requester}`
+  const from = `보내는 쪽 · ${roleInfo(card.fromRole).label} ${card.maker}`
+  const to = `받는 쪽 · ${roleInfo(card.toRole).label} ${card.requester}`
   const WAIT = 'text-[13px] leading-normal font-medium text-ink'
 
   return (

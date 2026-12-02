@@ -8,12 +8,22 @@
 //  - 서랍(drawer): 모바일에서 ☰ 로 여는 메뉴. 펼침과 같고 닫기 버튼 · 메뉴를 고르면 닫힘
 // 숫자: 알림 = 안 읽은 알림 수 · 방 = 아직 안 끝난 넘겨주기 카드 수 (둘 다 저장소에서 계산)
 // 팀 스페이스 이름 · 맨 아래 내 이름을 누르면 작은 메뉴가 열려요 (Radix DropdownMenu — 방향키 · Enter · Esc)
+// 접힌 사이드바에는 스페이스 이름이 없어서, 맨 위 깃발에 마우스를 올리면 프로젝트(스페이스) 고르기가 옆에 떠요
+//   · 키보드는 깃발에서 → 키로 열고 Esc 로 닫아요 (SpaceHoverMenu)
+// 시작하기 줄은 피그마대로 늘 있어요. 다만 시작하기 화면(기획안 넣기)은 새 프로젝트에서만 —
+//   · 새 프로젝트: 시작하기 화면(/start) · 진행 중인 프로젝트: 그 프로젝트의 추천 루트(/start/route, 피그마 "시작하기/map")
+//   (data/planStore 의 isStarted)
+// 프로젝트를 바꾸면 그 프로젝트의 첫 화면(메인보드 또는 시작하기)으로, "프로젝트 추가하기"는 새 프로젝트를 만들고 시작하기로
 import * as Menu from '@radix-ui/react-dropdown-menu'
-import type { ReactNode, Ref } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
-import { ROLE, ROOMS } from '@/data/mock'
+import * as Popover from '@radix-ui/react-popover'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { ROOMS } from '@/data/mock'
 import { useUnreadCount } from '@/data/notificationStore'
 import { isOpen, useRequests } from '@/data/requestStore'
+import { isStarted, projectHome, usePlan } from '@/data/planStore'
+import { useTeamRoles } from '@/data/roles'
+import { NewProjectDialog } from './NewProjectDialog'
 import { selectWorkspace, signOut, useSession, useWorkspace } from '@/data/sessionStore'
 import { Avatar, Mono } from '@/ui'
 import { useToast } from '@/ui/toast'
@@ -23,6 +33,7 @@ import iconBoard from '@/assets/icon-board.svg'
 import iconBell from '@/assets/icon-bell.svg'
 import dotsAll from '@/assets/dots-all.svg'
 import iconA11y from '@/assets/icon-a11y.svg'
+import { roleInfo } from '@/data/roles'
 
 interface SidebarProps {
   collapsed?: boolean
@@ -72,6 +83,119 @@ const MENU_ITEM =
   'flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium outline-none select-none data-[highlighted]:bg-fill-3'
 const MENU_LABEL = 'px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-muted'
 
+/** 접힌 사이드바의 깃발 → 마우스를 올리면 프로젝트(스페이스) 목록이 오른쪽에 떠요. 링크는 그대로 시작하기로 가요 */
+function SpaceHoverMenu({ children, onAddProject }: { children: ReactNode; /** 프로젝트 추가하기 → 이름 정하는 창 */ onAddProject: () => void }) {
+  const workspace = useWorkspace()
+  const toast = useToast()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const byKeyboard = useRef(false)
+  const closeTimer = useRef<number | undefined>(undefined)
+  const keep = () => {
+    window.clearTimeout(closeTimer.current)
+    setOpen(true)
+  }
+  const later = () => {
+    window.clearTimeout(closeTimer.current)
+    closeTimer.current = window.setTimeout(() => setOpen(false), 180)
+  }
+  useEffect(() => () => window.clearTimeout(closeTimer.current), [])
+
+  const choose = (id: string) => {
+    setOpen(false)
+    if (id === workspace.current.id) return
+    selectWorkspace(id)
+    navigate(projectHome())
+    toast(`원정을 바꿨어요 · ${workspace.list.find((w) => w.id === id)?.name ?? ''}`)
+  }
+
+  return (
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setOpen(false)
+      }}
+    >
+      <Popover.Anchor asChild>
+        {/* 감싸는 칸은 마우스 올림 · 안쪽 링크(초점 받는 진짜 요소)에서 올라온 → 키만 받아요 */}
+        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+        <div
+          ref={wrapRef}
+          onMouseEnter={() => {
+            byKeyboard.current = false
+            keep()
+          }}
+          onMouseLeave={later}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+              e.preventDefault()
+              byKeyboard.current = true
+              keep()
+              // 열린 뒤 지금 프로젝트에 초점
+              requestAnimationFrame(() => listRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus())
+            }
+          }}
+        >
+          {children}
+          <span className="sr-only">, → 키로 원정 바꾸기 ({workspace.current.name})</span>
+        </div>
+      </Popover.Anchor>
+      <Popover.Portal>
+        <Popover.Content
+          side="right"
+          align="start"
+          sideOffset={12}
+          onMouseEnter={keep}
+          onMouseLeave={later}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            if (byKeyboard.current) wrapRef.current?.querySelector<HTMLElement>('a')?.focus()
+          }}
+          className={`theme-dark ${MENU}`}
+        >
+          <div ref={listRef} role="group" aria-label="원정 바꾸기">
+            <p className={MENU_LABEL}>현재 원정</p>
+            {workspace.list.map((w) => {
+              const current = w.id === workspace.current.id
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  aria-pressed={current}
+                  onClick={() => choose(w.id)}
+                  className={`${MENU_ITEM} text-ink hover:bg-fill-3 focus-visible:bg-fill-3`}
+                >
+                  <span className="min-w-0 flex-1 truncate text-left">{w.name}</span>
+                  {current && (
+                    <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-summit">
+                      <path d="M2.5 7.5l3 3 6-7" />
+                    </svg>
+                  )}
+                </button>
+              )
+            })}
+            <div aria-hidden className="mx-1 my-1.5 h-px bg-line" />
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                onAddProject()
+              }}
+              className={`${MENU_ITEM} text-ink hover:bg-fill-3 focus-visible:bg-fill-3`}
+            >
+              <span aria-hidden>+</span>
+              새 원정 시작
+            </button>
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
 function SectionLabel({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
   if (collapsed) return <div aria-hidden className="mx-auto mt-3 mb-1 h-px w-6 bg-line" />
   return <p className="px-2.5 pt-[18px] pb-1.5 text-xs font-medium text-muted">{children}</p>
@@ -94,12 +218,20 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
   const toast = useToast()
   const user = useSession()?.user
   const workspace = useWorkspace()
+  const navigate = useNavigate()
+  // 프로젝트 추가하기 → 이름 정하는 창 (NewProjectDialog)
+  const [addingProject, setAddingProject] = useState(false)
+  // 진행 중인 프로젝트면 시작하기는 숨겨요
+  const started = isStarted(usePlan())
   // 알림 배지: 안 읽은 알림 수 (로그인 전에는 없음)
   const unreadAll = useUnreadCount()
   const unread = user ? unreadAll : 0
   // 방 숫자: 아직 확인이 안 끝난 넘겨주기 카드 중 그 방이 보내거나 받는 것 (전체 = 모두)
   const open = useRequests().filter(isOpen)
-  const roomCount = (id: (typeof ROOMS)[number]['id']) => (id === 'all' ? open.length : open.filter((c) => c.fromRole === id || c.toRole === id).length)
+  // 방 목록: 전체 원정대 + 이 프로젝트의 역할 (시작하기에서 추가한 역할도 방이 생겨요)
+  const teamRoles = useTeamRoles()
+  const rooms = [ROOMS[0], ...teamRoles.map((r) => ({ id: r.id, label: r.label, path: r.path }))]
+  const roomCount = (id: string) => (id === 'all' ? open.length : open.filter((c) => c.fromRole === id || c.toRole === id).length)
 
   return (
     <nav
@@ -120,17 +252,19 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
                 <Menu.Trigger className="flex min-w-0 items-center gap-1.5 rounded-lg text-sm font-medium text-white">
                   <span className="truncate">{workspace.current.name}</span>
                   <img src={iconDropdown} alt="" width={19} height={19} className="shrink-0" />
-                  <span className="sr-only">, 프로젝트 바꾸기</span>
+                  <span className="sr-only">, 원정 바꾸기</span>
                 </Menu.Trigger>
                 <Menu.Portal>
                   <Menu.Content align="start" sideOffset={8} className={`theme-dark ${MENU}`}>
-                    <Menu.Label className={MENU_LABEL}>프로젝트</Menu.Label>
+                    <Menu.Label className={MENU_LABEL}>현재 원정</Menu.Label>
                     <Menu.RadioGroup
                       value={workspace.current.id}
                       onValueChange={(id) => {
                         if (id === workspace.current.id) return
                         selectWorkspace(id)
-                        toast(`프로젝트를 바꿨어요 · ${workspace.list.find((w) => w.id === id)?.name ?? ''}`)
+                        navigate(projectHome())
+                        onClose?.()
+                        toast(`원정을 바꿨어요 · ${workspace.list.find((w) => w.id === id)?.name ?? ''}`)
                       }}
                     >
                       {workspace.list.map((w) => (
@@ -146,10 +280,12 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
                     </Menu.RadioGroup>
                     <Menu.Separator className="mx-1 my-1.5 h-px bg-line" />
                     {/* 새 스페이스 만들기는 서버가 있어야 해서 흐리게 두고, 누르면 이유를 알려 줌 */}
-                    <Menu.Item onSelect={() => toast('프로젝트 추가는 서버가 연결된 뒤에 할 수 있어요')} className={`${MENU_ITEM} text-muted`}>
+                    <Menu.Item
+                      onSelect={() => setAddingProject(true)}
+                      className={`${MENU_ITEM} text-ink`}
+                    >
                       <span aria-hidden>+</span>
-                      프로젝트 추가하기
-                      <span className="sr-only"> (서버 연결 뒤에 가능)</span>
+                      새 원정 시작
                     </Menu.Item>
                   </Menu.Content>
                 </Menu.Portal>
@@ -170,11 +306,12 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
         {/* 주 메뉴 */}
         <ul className={`flex w-full flex-col gap-1 ${collapsed ? 'items-center' : ''}`}>
           {MAIN_MENU.map((m) => {
+            // 진행 중인 프로젝트의 시작하기 = 그 프로젝트의 추천 루트
+            const to = m.to === '/start' && started ? '/start/route' : m.to
             const badge = m.to === '/notifications' ? unread : 0
-            return (
-              <li key={m.to}>
+            const link = (
                 <NavLink
-                  to={m.to}
+                  to={to}
                   onClick={onClose}
                   title={collapsed ? (badge > 0 ? `${m.label} ${badge}개` : m.label) : undefined}
                   className={({ isActive }) => mainRowClass(collapsed, isActive)}
@@ -195,6 +332,11 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
                     </>
                   )}
                 </NavLink>
+            )
+            // 접힌 모양 · 로그인 후: 깃발(시작하기)에 프로젝트 고르기를 붙여요
+            return (
+              <li key={m.to}>
+                {collapsed && user && m.to === '/start' ? <SpaceHoverMenu onAddProject={() => setAddingProject(true)}>{link}</SpaceHoverMenu> : link}
               </li>
             )
           })}
@@ -205,7 +347,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
       <div className="w-full">
         <SectionLabel collapsed={collapsed}>원정대</SectionLabel>
         <ul className={`flex flex-col gap-1 ${collapsed ? 'items-center' : ''}`}>
-          {ROOMS.map((room) => {
+          {rooms.map((room) => {
             const count = roomCount(room.id)
             return (
               <li key={room.id}>
@@ -214,7 +356,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
                     {room.id === 'all' ? (
                       <img src={dotsAll} alt="" width={16} height={4} className="shrink-0" />
                     ) : (
-                      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: ROLE[room.id].color }} />
+                      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: roleInfo(room.id).color }} />
                     )}
                     {collapsed ? <span className="sr-only">{room.label}</span> : room.label}
                   </span>
@@ -272,8 +414,8 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
                 <div className="flex min-w-0 flex-col">
                   <span className="truncate text-[13px] font-semibold text-ink">{user.name}</span>
                   <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
-                    <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: ROLE[user.role].color }} />
-                    <span className="shrink-0">{ROLE[user.role].label}</span>
+                    <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: roleInfo(user.role).color }} />
+                    <span className="shrink-0">{roleInfo(user.role).label}</span>
                     {user.email && <span className="truncate">· {user.email}</span>}
                   </span>
                 </div>
@@ -294,6 +436,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
           </Menu.Portal>
         </Menu.Root>
       )}
+      <NewProjectDialog open={addingProject} onOpenChange={setAddingProject} onCreated={onClose} />
     </nav>
   )
 }

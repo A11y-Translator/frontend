@@ -9,7 +9,7 @@
 // FIELD_LABEL · FIELD_INPUT · FieldError                                               (입력칸 모양 · 오류 문구)
 import * as Dialog from '@radix-ui/react-dialog'
 import type { ReactNode } from 'react'
-import { ROLE, type RoleId } from '@/data/mock'
+import { type RoleId } from '@/data/mock'
 import { SourceChip } from '@/pages/rooms/RoomAttachments'
 import stepCurrent from '@/assets/request/step-current.svg'
 import stepDoneLg from '@/assets/request/step-done-lg.svg'
@@ -17,6 +17,8 @@ import stepDone from '@/assets/request/step-done.svg'
 import stepTodo from '@/assets/request/step-todo.svg'
 import thumbResult from '@/assets/request/thumb-result.svg'
 import type { Step, StepState } from './requestData'
+import { roleInfo } from '@/data/roles'
+import type { TeamRoleId } from '@/data/roles'
 
 /* ───────── 모달 틀 ───────── */
 
@@ -100,16 +102,16 @@ export function FieldError({ id, children }: { id: string; children?: string }) 
 
 /* ───────── 역할 칩 · 아바타 ───────── */
 
-function RoleBadge({ role }: { role: RoleId }) {
+function RoleBadge({ role }: { role: TeamRoleId }) {
   return (
-    <span className="rounded-[8.5px] px-[7px] py-0.5 text-[11px] leading-normal font-semibold whitespace-nowrap" style={{ background: ROLE[role].bg, color: ROLE[role].color }}>
-      {ROLE[role].label}
+    <span className="rounded-[8.5px] px-[7px] py-0.5 text-[11px] leading-normal font-semibold whitespace-nowrap" style={{ background: roleInfo(role).bg, color: roleInfo(role).color }}>
+      {roleInfo(role).label}
     </span>
   )
 }
 
 /** 프론트 → 디자인 (요청한 쪽 → 맡은 쪽) */
-export function RouteChips({ from, to }: { from: RoleId; to: RoleId }) {
+export function RouteChips({ from, to }: { from: TeamRoleId; to: TeamRoleId }) {
   return (
     <span className="flex shrink-0 items-center gap-1">
       <span className="sr-only">보내는 곳</span>
@@ -130,12 +132,12 @@ const AVATAR_BG: Record<RoleId, string> = {
   back: 'rgb(37 62 54 / 0.95)',
 }
 
-export function RoleAvatar({ name, role, size = 30 }: { name: string; role: RoleId; size?: number }) {
+export function RoleAvatar({ name, role, size = 30 }: { name: string; role: TeamRoleId; size?: number }) {
   return (
     <span
       aria-hidden
       className="flex shrink-0 items-center justify-center rounded-full text-[13px] leading-normal font-semibold"
-      style={{ width: size, height: size, background: AVATAR_BG[role], color: ROLE[role].color }}
+      style={{ width: size, height: size, background: AVATAR_BG[role as RoleId] ?? roleInfo(role).bg, color: roleInfo(role).color }}
     >
       {name.slice(0, 1)}
     </span>

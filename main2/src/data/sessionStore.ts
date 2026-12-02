@@ -35,6 +35,13 @@ interface State {
 
 const SESSION_KEY = 'oreum:session:v1'
 const WORKSPACE_KEY = 'oreum:workspace:v1'
+/** 목업 모드에서 직접 만든 프로젝트(스페이스) 목록 — 서버가 붙으면 서버가 가져요 */
+const CUSTOM_SPACES_KEY = 'oreum:workspaces:v1'
+
+function loadCustomSpaces(): Workspace[] {
+  const list = readJSON(CUSTOM_SPACES_KEY)
+  return Array.isArray(list) ? list.filter((w): w is Workspace => !!w && typeof w.id === 'string' && typeof w.name === 'string') : []
+}
 
 function loadSession(): Session | null {
   const s = readJSON(SESSION_KEY) as Partial<Session> | null
@@ -49,7 +56,7 @@ function loadWorkspaceId() {
   return typeof id === 'string' ? id : WORKSPACES[0].id
 }
 
-let state: State = { session: loadSession(), workspaces: WORKSPACES, workspaceId: loadWorkspaceId() }
+let state: State = { session: loadSession(), workspaces: [...WORKSPACES, ...loadCustomSpaces()], workspaceId: loadWorkspaceId() }
 setAuthToken(state.session?.token ?? null)
 
 const listeners = new Set<() => void>()
@@ -120,6 +127,25 @@ export function selectWorkspace(id: string) {
   set({ workspaceId: id })
   // 스페이스 = 프로젝트: 일정 · 카드 · 방 · 알림 · 접근성 검사를 그 스페이스 것으로 다시 읽어요
   notifySpaceChange()
+}
+
+/** 이름을 비웠을 때 붙일 이름: "새 프로젝트 1", "새 프로젝트 2" … (이미 있는 번호는 건너뜀) */
+export function nextProjectName() {
+  const taken = new Set(state.workspaces.map((w) => w.name))
+  let n = 1
+  while (taken.has(`새 프로젝트 ${n}`)) n++
+  return `새 프로젝트 ${n}`
+}
+
+/** 새 프로젝트 만들기 → 그 프로젝트로 바꿔요 (새 프로젝트라 시작하기부터). 이름이 비면 nextProjectName() */
+export function createWorkspace(name = ''): Workspace {
+  const label = name.trim() || nextProjectName()
+  const space: Workspace = { id: `p-${Date.now().toString(36)}`, name: label }
+  const custom = [...loadCustomSpaces(), space]
+  writeJSON(CUSTOM_SPACES_KEY, custom)
+  set({ workspaces: [...state.workspaces, space] })
+  selectWorkspace(space.id)
+  return space
 }
 
 // 토큰이 만료되면(401) 로그아웃 → 라우터가 로그인 화면으로 보냄

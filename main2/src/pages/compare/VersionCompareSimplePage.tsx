@@ -4,10 +4,10 @@ import dotDev from '@/assets/compare/dot-dev.svg'
 import dotLive from '@/assets/compare/dot-live.svg'
 import { GlassPanel, Mono } from '@/ui'
 import { useToast } from '@/ui/toast'
-import { ROLE } from '@/data/mock'
 import { CHANGES, SCREEN_NAME, VERSIONS, type CompareComment, type VersionId } from './compareData'
 import { CompareShell, PhonePreview, PinBadge, PreviewMarks } from './parts'
 import { useCompare } from './useCompare'
+import { roleInfo } from '@/data/roles'
 
 const DOT: Record<VersionId, string> = { current: dotLive, dev: dotDev }
 
@@ -259,7 +259,7 @@ function SimpleComment({
         <PinBadge comment={x} tone="simple" selected={selected} onSelect={onSelect} />
         <span className="text-[13px] font-bold whitespace-nowrap text-ink">{x.author}</span>
         <span className={`text-xs font-medium whitespace-nowrap ${selected ? 'text-muted' : 'text-muted'}`}>
-          {ROLE[x.role].label} · {x.time}
+          {roleInfo(x.role).label} · {x.time}
           {x.resolved && ' · 해결됨'}
         </span>
       </div>
@@ -289,7 +289,7 @@ function SimpleComment({
                   <p className="text-xs">
                     <span className="font-bold text-ink">{r.author}</span>{' '}
                     <span className={`font-medium ${selected ? 'text-muted' : 'text-muted'}`}>
-                      {ROLE[r.role].label} · {r.time}
+                      {roleInfo(r.role).label} · {r.time}
                     </span>
                   </p>
                   <p className="text-[13px] leading-normal text-ink">{r.text}</p>
