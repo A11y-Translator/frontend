@@ -54,6 +54,8 @@ const initial = (): AppState => ({
 
 function load(): AppState {
   try {
+    // [개발 서버에서만] 주소에 ?reset 을 붙여 열면 저장한 검사 기록을 지우고 처음 상태로 (Oreum 검사 화면의 ?reset 이 함께 불러요)
+    if (import.meta.env.DEV && new URLSearchParams(location.search).has('reset')) localStorage.removeItem(KEY)
     const raw = localStorage.getItem(KEY)
     if (raw) {
       const saved = { ...initial(), ...JSON.parse(raw) } as AppState
@@ -78,6 +80,46 @@ function load(): AppState {
 }
 
 let state: AppState = load()
+
+/* ───────── 검사 기록에서 화면 지우기 (removePage · removePageVersion) ───────── */
+
+/** 전체 주소 → 검사 결과의 화면 키('/board') — shared/api/live.ts 의 pathOf 와 같은 규칙 */
+function pagePath(url: string) {
+  try {
+    const u = new URL(url)
+    return (u.pathname.replace(/\/$/, '') || '/') + u.search
+  } catch {
+    return url
+  }
+}
+
+/** 한 번의 검사에서 이 화면 결과만 빼요. 남은 화면이 없으면 null (= 그 버전 지우기) */
+function withoutPage(insp: Inspection, page: string): Inspection | null {
+  if (!insp.pages.includes(page)) return insp
+  const pages = insp.pages.filter((p) => p !== page)
+  if (!pages.length) return null
+  const captures = insp.captures ? { ...insp.captures } : undefined
+  if (captures) delete captures[page]
+  return {
+    ...insp,
+    pages,
+    issues: insp.issues.filter((i) => i.page !== page),
+    overlays: insp.overlays.filter((o) => o.page !== page),
+    captures,
+    // 첫 화면 캡처(capture)는 captures 가 없을 때만 써요 — 첫 화면이 빠졌으면 다음 화면 캡처로
+    capture: insp.pages[0] === page ? captures?.[pages[0]] : insp.capture,
+  }
+}
+
+/** 검사 기록을 바꾸고, 최신 검사(inspections)도 기록의 마지막으로 맞춰요 */
+function withHistory(s: AppState, projectId: string, change: (h: Inspection[]) => (Inspection | null)[]): Partial<AppState> {
+  const history = change(s.inspectionHistory[projectId] ?? []).filter((h): h is Inspection => !!h)
+  const inspections = { ...s.inspections }
+  const latest = history[history.length - 1]
+  if (latest) inspections[projectId] = latest
+  else delete inspections[projectId]
+  return { inspections, inspectionHistory: { ...s.inspectionHistory, [projectId]: history } }
+}
 const listeners = new Set<() => void>()
 
 function set(next: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
@@ -303,6 +345,25 @@ export const actions = {
         inspectionHistory,
       }
     })
+  },
+  /**
+   * 검사 결과 › 화면별 버전의 × — 그 버전(검사)에서 이 화면 결과만 지워요.
+   * 그 검사에 남은 화면이 없으면 검사(버전) 자체가 지워져요.
+   */
+  removePageVersion(projectId: string, version: number, page: string) {
+    set((s) => withHistory(s, projectId, (h) => h.map((insp) => (insp.version === version ? withoutPage(insp, page) : insp))))
+  },
+  /**
+   * 검사 결과 › 화면 목록의 × — 이 화면을 프로젝트에서 빼요.
+   * 모든 버전에서 이 화면 결과를 지우고, 다음 재검사부터 검사하지 않아요.
+   */
+  removePage(projectId: string, page: string) {
+    set((s) => ({
+      ...withHistory(s, projectId, (h) => h.map((insp) => withoutPage(insp, page))),
+      projects: s.projects.map((p) =>
+        p.id === projectId && p.pageUrls ? { ...p, pageUrls: p.pageUrls.filter((u) => pagePath(u) !== page) } : p,
+      ),
+    }))
   },
   /**
    * 이슈 상세 · "해결됨으로 표시" / "되돌리기".
