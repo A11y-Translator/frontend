@@ -5,9 +5,10 @@
 import { useSyncExternalStore } from 'react'
 import { api } from '@/api'
 import { isMock } from '@/api/config'
-import { onSpaceChange, readJSON, spaceKey } from '@/api/storage'
+import { currentSpace, onSpaceChange, readJSON, spaceKey } from '@/api/storage'
 import { pull, push } from '@/api/sync'
-import { ROLE, type RoleId } from './mock'
+import { DEMO_SPACES, type RoleId } from './mock'
+import { roleInfo, type TeamRoleId } from './roles'
 
 /* ───────── 타입 ───────── */
 
@@ -21,7 +22,7 @@ export interface HistoryRecord {
   id: string
   kind: HistoryKind
   author: string
-  role: RoleId
+  role: TeamRoleId
   /** '11/18 11:00' */
   at: string
   /** 기록한 때(ms). 방 대화에 시간순으로 끼워 넣을 때 씀 — 예시 데이터에는 없음 */
@@ -36,8 +37,8 @@ export interface HandoffCard {
   /** 항목 이름 */
   title: string
   /** 보내는(만드는) 역할 → 받는 역할 */
-  fromRole: RoleId
-  toRole: RoleId
+  fromRole: TeamRoleId
+  toRole: TeamRoleId
   /** 보내는 쪽 담당자 · 받는 쪽(요청한) 사람 */
   maker: string
   requester: string
@@ -82,6 +83,8 @@ export const CURRENT_CHECKPOINT = 1
 
 /** 역할별 기본 담당자 (계정이 없는 데모라 방마다 한 사람을 대표로 둠) */
 export const ROLE_PERSON: Record<RoleId, string> = { design: '김혜승', front: '이민준', back: '정하윤' }
+/** 역할의 대표 담당자 — 추가한 역할은 아직 정해진 사람이 없어 역할 이름 + "담당" */
+export const personFor = (role: TeamRoleId) => (role in ROLE_PERSON ? ROLE_PERSON[role as RoleId] : `${roleInfo(role).label} 담당`)
 
 /* ───────── 날짜 ───────── */
 
@@ -172,7 +175,7 @@ export function statusText(card: HandoffCard) {
 }
 
 /** '백 → 프론트' */
-export const routeText = (card: Pick<HandoffCard, 'fromRole' | 'toRole'>) => `${ROLE[card.fromRole].label} → ${ROLE[card.toRole].label}`
+export const routeText = (card: Pick<HandoffCard, 'fromRole' | 'toRole'>) => `${roleInfo(card.fromRole).label} → ${roleInfo(card.toRole).label}`
 
 /* ───────── 예시 데이터 (피그마 화면에 그려진 항목 그대로) ───────── */
 
@@ -270,7 +273,8 @@ export const REQUESTS_KEY = 'oreum:requests:v1'
 /** 브라우저에 저장된 값 읽기 (목업 모드의 "서버 값"). 없거나 이상하면 예시 데이터 */
 export function readLocalRequests(): HandoffCard[] {
   const list = readJSON(spaceKey(REQUESTS_KEY))
-  if (list === null) return seedRequests()
+  // 저장된 게 없으면: 예시 프로젝트는 예시 카드, 새 프로젝트는 빈 목록
+  if (list === null) return DEMO_SPACES.has(currentSpace()) ? seedRequests() : []
   const ok =
     Array.isArray(list) &&
     list.every((c: Partial<HandoffCard> | null) => c && typeof c.id === 'string' && typeof c.title === 'string' && Array.isArray(c.history) && Array.isArray(c.links))
@@ -333,7 +337,7 @@ export type RequestAction =
 
 let seq = 0
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(seq++).toString(36)}`
-const now = (kind: HistoryKind, author: string, role: RoleId, text: string, result?: string): HistoryRecord => ({
+const now = (kind: HistoryKind, author: string, role: TeamRoleId, text: string, result?: string): HistoryRecord => ({
   id: newId('h'),
   kind,
   author,
@@ -378,8 +382,8 @@ function change(id: string, action: RequestAction, fn: (card: HandoffCard) => Ha
 export interface NewRequest {
   title: string
   /** 만들어 줄 역할(보내는 쪽) · 요청하는 역할(받는 쪽) */
-  fromRole: RoleId
-  toRole: RoleId
+  fromRole: TeamRoleId
+  toRole: TeamRoleId
   due: string
   description?: string
   links?: string[]
@@ -388,7 +392,7 @@ export interface NewRequest {
 
 /** 06 요청 보내기: 받는 쪽이 희망 날짜와 함께 요청 (기획안 §8-2) */
 export function createRequest(input: NewRequest): HandoffCard {
-  const base = { maker: ROLE_PERSON[input.fromRole], requester: ROLE_PERSON[input.toRole], fromRole: input.fromRole, toRole: input.toRole }
+  const base = { maker: personFor(input.fromRole), requester: personFor(input.toRole), fromRole: input.fromRole, toRole: input.toRole }
   const card: HandoffCard = {
     ...base,
     id: newId('r'),
@@ -418,14 +422,14 @@ export function handOff(input: NewRequest & { author?: string; link?: string }):
     const next = deliverRequest(waiting.id, link ?? input.title, { link: input.link, author: input.author })
     if (next) return { card: next, merged: true }
   }
-  const maker = input.author ?? ROLE_PERSON[input.fromRole]
+  const maker = input.author ?? personFor(input.fromRole)
   const card: HandoffCard = {
     id: newId('r'),
     title: input.title,
     fromRole: input.fromRole,
     toRole: input.toRole,
     maker,
-    requester: ROLE_PERSON[input.toRole],
+    requester: personFor(input.toRole),
     origin: 'handoff',
     links: input.link ? [input.link] : (input.links ?? []),
     description: input.description ?? '',

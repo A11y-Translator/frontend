@@ -281,7 +281,7 @@ function Legend({ show, onToggle }: { show: ShowState; onToggle: (key: keyof Sho
   const items: { key: keyof ShowState; label: string; dot?: string }[] = [
     { key: 'changes', label: '바뀐 곳' },
     { key: 'design', label: '디자인 코멘트', dot: legendDesign },
-    { key: 'front', label: '프론트 코멘트', dot: legendFront },
+    { key: 'front', label: 'FE 코멘트', dot: legendFront },
     { key: 'resolved', label: '해결됨', dot: legendResolved },
   ]
   return (

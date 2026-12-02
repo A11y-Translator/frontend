@@ -7,10 +7,10 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { FieldError, RequestStepper, ResultPreview, RoleAvatar } from './requestParts'
-import { ROLE } from '@/data/mock'
 import { statusText, type HandoffCard } from '@/data/requestStore'
 import { EXAMPLE, requestPath, type Step } from './requestData'
 import { resultFileOf } from './requestView'
+import { roleInfo } from '@/data/roles'
 
 interface Props {
   card: HandoffCard
@@ -25,7 +25,7 @@ export function RequestReviewCard({ card, steps, onConfirm, onFix }: Props) {
   const lastSent = sentRecords[sentRecords.length - 1]
   // "결과물 이름 · 바뀐 점" 에서 바뀐 점만
   const note = lastSent ? lastSent.text.split(' · ').slice(1).join(' · ') || lastSent.text : ''
-  const makerRoom = ROLE[card.fromRole].label
+  const makerRoom = roleInfo(card.fromRole).label
   // 피그마처럼 수정 요청 입력칸이 열린 채로 시작 (예시 요청의 첫 전달이면 예시 문구도 채움)
   const [fixOpen, setFixOpen] = useState(true)
   const [text, setText] = useState(card.title === EXAMPLE.title && sentRecords.length === 1 ? EXAMPLE.fixText : '')

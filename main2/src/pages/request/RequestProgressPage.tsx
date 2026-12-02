@@ -7,6 +7,7 @@ import { deliverRequest, statusText, useRequest } from '@/data/requestStore'
 import { BackRoomPage } from '@/pages/rooms/BackRoomPage'
 import { DesignRoomPage } from '@/pages/rooms/DesignRoomPage'
 import { FrontRoomPage } from '@/pages/rooms/FrontRoomPage'
+import { TeamRoomPage } from '@/pages/rooms/TeamRoomPage'
 import { REQUEST_ENTRY } from '@/pages/rooms/RoomShell'
 import { useToast } from '@/ui/toast'
 import { RequestProgressDialog, type Delivery } from './RequestProgressDialog'
@@ -22,7 +23,9 @@ export function RequestProgressPage() {
   const live = useRequest(id)
   // 열었을 때의 카드로 그림 (전달 직후 상태가 바뀌어도 이동하기 전까지 모달이 흔들리지 않게)
   const [card] = useState(live)
-  const Room = ROOM_PAGE[card?.fromRole ?? 'design']
+  const from = card?.fromRole ?? 'design'
+  // 추가한 역할의 방은 같은 틀(TeamRoomPage)
+  const Room = (ROOM_PAGE as Partial<Record<string, ComponentType>>)[from]
 
   // 닫기 · 취소 → 요청 상세로 (없는 요청이면 방으로)
   const close = (open: boolean) => {
@@ -43,7 +46,7 @@ export function RequestProgressPage() {
 
   return (
     <>
-      <Room />
+      {Room ? <Room /> : <TeamRoomPage roleId={from} />}
       {ready ? (
         <RequestProgressDialog card={card} open onOpenChange={close} onDelivered={delivered} />
       ) : (

@@ -1,7 +1,6 @@
 // Figma 최종 · 오름 "05 전체 원정대" — 세 방의 소식이 한곳에 모이는 방 + 오른쪽 "원정대 상황".
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ROLE } from '@/data/mock'
 import titleDots from '@/assets/rooms/title-dots-all.svg'
 import { RoomFeed, RoomShell } from './RoomShell'
 import { NoteCard, SidePanel } from './RoomSidePanel'
@@ -9,6 +8,7 @@ import { isOpen, useRequests } from '@/data/requestStore'
 import { ALL_ROOM } from './roomData'
 import { roomSummary } from './roomFlows'
 import { useRoomFeed } from './useRoomFeed'
+import { roleInfo } from '@/data/roles'
 
 type Target = (typeof ALL_ROOM.targets)[number]['value']
 
@@ -43,6 +43,7 @@ export function AllRoomPage() {
 
   return (
     <RoomShell
+      room="all"
       title={ALL_ROOM.title}
       count={ALL_ROOM.count}
       gap="tight"
@@ -66,7 +67,7 @@ export function AllRoomPage() {
         <SidePanel title={ALL_ROOM.sideTitle} gapClass="gap-5" footer={<NoteCard {...ALL_ROOM.note} />}>
           <ul className="flex w-full flex-col gap-3">
             {ALL_ROOM.rooms.map((room) => {
-              const role = ROLE[room.role]
+              const role = roleInfo(room.role)
               const open = requests.filter(isOpen)
               const sent = open.filter((c) => c.fromRole === room.role).length
               const recv = open.filter((c) => c.toRole === room.role).length

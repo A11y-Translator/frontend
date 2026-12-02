@@ -8,9 +8,10 @@
 // PanelToggle label · options · value · onChange        (목록 보기 / 링크·파일 보기)
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ROLE, type RoleId } from '@/data/mock'
 import { ROOM_PANEL } from './RoomShell'
 import type { FlowGroupData, FlowItem, FlowTone } from './roomData'
+import { roleInfo } from '@/data/roles'
+import type { TeamRoleId } from '@/data/roles'
 
 export function SidePanel({ title, children, footer, gapClass = 'gap-4' }: { title: string; children: ReactNode; footer?: ReactNode; gapClass?: string }) {
   return (
@@ -23,10 +24,10 @@ export function SidePanel({ title, children, footer, gapClass = 'gap-4' }: { tit
 }
 
 /** 작은 역할 칩 (→ 프론트) */
-export function RoleTag({ role }: { role: RoleId }) {
+export function RoleTag({ role }: { role: TeamRoleId }) {
   return (
-    <span className="rounded-[7.5px] px-1.5 py-px text-[11px] leading-normal font-semibold whitespace-nowrap" style={{ background: ROLE[role].bg, color: ROLE[role].color }}>
-      {ROLE[role].label}
+    <span className="rounded-[7.5px] px-1.5 py-px text-[11px] leading-normal font-semibold whitespace-nowrap" style={{ background: roleInfo(role).bg, color: roleInfo(role).color }}>
+      {roleInfo(role).label}
     </span>
   )
 }

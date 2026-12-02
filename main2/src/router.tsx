@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { isMock } from '@/api/config'
+import { isStarted, projectHome, usePlan } from '@/data/planStore'
 import { useSession } from '@/data/sessionStore'
 import { AppLayout } from '@/layout/AppLayout'
 import { LoginPage } from '@/pages/start/LoginPage'
@@ -14,6 +15,7 @@ import { AllRoomPage } from '@/pages/rooms/AllRoomPage'
 import { DesignRoomPage } from '@/pages/rooms/DesignRoomPage'
 import { FrontRoomPage } from '@/pages/rooms/FrontRoomPage'
 import { BackRoomPage } from '@/pages/rooms/BackRoomPage'
+import { TeamRoomPage } from '@/pages/rooms/TeamRoomPage'
 import { VersionComparePage } from '@/pages/compare/VersionComparePage'
 import { VersionCompareSimplePage } from '@/pages/compare/VersionCompareSimplePage'
 import { CompareStatesPage } from '@/pages/compare/CompareStatesPage'
@@ -32,20 +34,25 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return useSession() ? children : <Navigate to="/login" replace />
 }
 
-/** 로그인 화면: 여기서 방금 로그인했으면 시작하기로.
+/** 로그인 화면: 여기서 방금 로그인했으면 그 프로젝트의 첫 화면으로 (진행 중 = 메인보드 · 새 프로젝트 = 시작하기).
  *  서버 연결 후에는 이미 로그인한 채로 들어오면 메인보드로 보내고,
  *  목업 모드(로그인이 아직 서버에 안 붙음)에서는 저장된 로그인이 있어도 로그인 화면을 그대로 보여 줘요 — 첫 화면부터 보이게 */
 function GuestOnly({ children }: { children: ReactNode }) {
   const session = useSession()
   const [initial] = useState(() => session)
   if (!session || (isMock && session === initial)) return children
-  return <Navigate to={initial && !isMock ? '/board' : '/start'} replace />
+  return <Navigate to={projectHome()} replace />
+}
+
+/** 시작하기(기획안 넣기)는 새 프로젝트에서만 — 이미 진행 중인 프로젝트면 그 프로젝트의 추천 루트로 */
+function NewProjectOnly({ children }: { children: ReactNode }) {
+  return isStarted(usePlan()) ? <Navigate to="/start/route" replace /> : children
 }
 
 /** 첫 주소(/): 목업 모드는 언제나 로그인(첫 화면)부터 · 서버 연결 후에는 로그인했으면 메인보드, 아니면 로그인 */
 function Home() {
   const session = useSession()
-  return <Navigate to={!isMock && session ? '/board' : '/login'} replace />
+  return <Navigate to={!isMock && session ? projectHome() : '/login'} replace />
 }
 
 export const router = createBrowserRouter([
@@ -66,7 +73,14 @@ export const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { path: '/start', element: <StartPage /> }, // 시작하기/default
+      {
+        path: '/start',
+        element: (
+          <NewProjectOnly>
+            <StartPage />
+          </NewProjectOnly>
+        ),
+      }, // 시작하기/default — 새 프로젝트에서만
       { path: '/start/route', element: <RouteMapPage /> }, // 시작하기/map (추천 루트 · 3D 산)
       { path: '/board', element: <MainBoardPage /> }, // 01 메인 (+ Sheet · 2구간 할 일 추천)
       { path: '/flow', element: <FlowPage /> }, // 01-2 흐름 · 노드 보기 (흐름 전체 보기)
@@ -74,9 +88,11 @@ export const router = createBrowserRouter([
       { path: '/rooms/all', element: <AllRoomPage /> }, // 11 전체 방
       { path: '/rooms/design', element: <DesignRoomPage /> }, // 03 디자인 방
       { path: '/rooms/front', element: <FrontRoomPage /> }, // 05 프론트 방 · GitHub 연결
-      { path: '/rooms/front/compare', element: <VersionComparePage /> }, // 07 프론트 방 · 버전 비교
-      { path: '/rooms/front/compare-simple', element: <VersionCompareSimplePage /> }, // 07-2 버전 비교 (심플)
+      // 07 버전 비교 — 피그마는 프론트 방에 그렸지만 모든 방에 같은 화면이 있어요 (/rooms/<방>/compare)
+      { path: '/rooms/:roomId/compare', element: <VersionComparePage /> },
+      { path: '/rooms/:roomId/compare-simple', element: <VersionCompareSimplePage /> }, // 07-2 버전 비교 (심플)
       { path: '/rooms/back', element: <BackRoomPage /> }, // (디자인 없음 → 07-2 상태 화면 활용)
+      { path: '/rooms/:roleId', element: <TeamRoomPage /> }, // (디자인 없음) 시작하기에서 추가한 역할의 방 — BE 방과 같은 틀
       // 사이드바 도구 › 버전 비교 · 상태 (Figma 최종 12 · 12-1 · 12-2) — 프론트 방 탭과 같은 화면을 도구에서도 열어요
       { path: '/tools/compare', element: <VersionComparePage /> },
       { path: '/tools/compare-simple', element: <VersionCompareSimplePage /> },

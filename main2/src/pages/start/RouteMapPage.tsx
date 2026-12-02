@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { SUMMIT } from '@/data/mock'
 import { errorMessage } from '@/api/http'
-import { deadlineText, MAX_CHECKPOINTS, recommendRoute, updatePlan, usePlan, type PlanCheckpoint } from '@/data/planStore'
+import { deadlineText, markStarted, MAX_CHECKPOINTS, recommendRoute, updatePlan, usePlan, type PlanCheckpoint } from '@/data/planStore'
 import { Page } from '@/layout/Page'
 import { AiChip, GhostButton, GlassPanel, Mono, PageHeader, PrimaryButton } from '@/ui'
 import { useToast } from '@/ui/toast'
@@ -209,7 +209,14 @@ export function RouteMapPage() {
                 <GhostButton onClick={() => setEditing(true)} className="bg-surface px-3!">
                   수정하기
                 </GhostButton>
-                <PrimaryButton onClick={() => navigate('/board')} className="px-3!">
+                <PrimaryButton
+                  onClick={() => {
+                    // 이제 진행 중인 프로젝트 → 다음부터는 메인보드부터, 시작하기는 안 보여요
+                    markStarted()
+                    navigate('/board')
+                  }}
+                  className="px-3!"
+                >
                   이 루트로 출발하기
                 </PrimaryButton>
               </div>

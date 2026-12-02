@@ -1,6 +1,7 @@
 // 방(원정대) 화면 예시 데이터 — 피그마 "11 전체 방 / 03 디자인 방 / 05 프론트 방" 의 글자 그대로.
 // 백엔드가 붙으면 이 파일의 값만 API 응답으로 바꾸면 됩니다.
 // 오른쪽 "현재 흐름"(넘겨줄 것 · 받을 것)은 여기 없고, 넘겨주기 카드 저장소에서 만들어져요 (./roomFlows).
+import type { TeamRoleId } from '@/data/roles'
 import type { RoleId } from '@/data/mock'
 
 /* ───────── 타입 ───────── */
@@ -91,7 +92,7 @@ export interface FlowItem {
   title: string
   /** out = 넘겨줄 것(→) · in = 받을 것(←) */
   dir: 'out' | 'in'
-  role: RoleId
+  role: TeamRoleId
   /** PR #24 같은 작은 칩 */
   tag?: string
   status: string
@@ -122,8 +123,8 @@ export const ALL_ROOM = {
   targets: [
     { value: 'all', label: '전체' },
     { value: 'design', label: '디자인' },
-    { value: 'front', label: '프론트' },
-    { value: 'back', label: '백' },
+    { value: 'front', label: 'FE' },
+    { value: 'back', label: 'BE' },
   ] as const,
   feed: [
     { kind: 'date', id: 'd0', label: '오늘' },
@@ -184,7 +185,7 @@ export const DESIGN_ROOM = {
 /* ───────── 05 프론트 방 · GitHub 연결 ───────── */
 
 export const FRONT_ROOM = {
-  title: '프론트',
+  title: 'FE',
   count: '4명',
   github: 'GitHub 연결됨 · campus-app',
   placeholder: '메시지 입력 · PR 링크를 붙이면 진행 상황이 보여요',
@@ -224,7 +225,7 @@ export const FRONT_ROOM = {
 /* ───────── 백 방 (피그마 디자인 없음 — 다른 방 데이터에서 백과 관련된 것만 옮김) ───────── */
 
 export const BACK_ROOM = {
-  title: '백',
+  title: 'BE',
   count: '2명',
   placeholder: '메시지 입력',
   sideTitle: '현재 흐름',
@@ -233,7 +234,7 @@ export const BACK_ROOM = {
     { value: 'loading', label: '불러오는 중' },
     { value: 'error', label: '불러오기 실패' },
   ] as const,
-  empty: { title: '아직 메시지가 없어요', lines: ['백 방에 첫 메시지를 남겨 보세요.'], action: '메시지 남기기' },
-  loading: { text: '백 방을 불러오는 중이에요…' },
-  error: { title: '백 방을 불러오지 못했어요', lines: ['서버가 꺼져 있거나 연결이 끊겼을 수 있어요.', '잠시 후 다시 불러와 주세요.'], action: '다시 불러오기' },
+  empty: { title: '아직 메시지가 없어요', lines: ['BE 방에 첫 메시지를 남겨 보세요.'], action: '메시지 남기기' },
+  loading: { text: 'BE 방을 불러오는 중이에요…' },
+  error: { title: 'BE 방을 불러오지 못했어요', lines: ['서버가 꺼져 있거나 연결이 끊겼을 수 있어요.', '잠시 후 다시 불러와 주세요.'], action: '다시 불러오기' },
 }

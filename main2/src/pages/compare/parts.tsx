@@ -6,10 +6,13 @@ import dotGithub from '@/assets/compare/dot-github.svg'
 import dotRoom from '@/assets/compare/dot-room.svg'
 import wfBell from '@/assets/compare/wf-bell.svg'
 import wfBellSimple from '@/assets/compare/wf-bell-simple.svg'
-import { ROLE, type RoleId } from '@/data/mock'
+import { type RoleId } from '@/data/mock'
 import { useSoon } from '@/ui/toast'
-import { CHANGES, GITHUB_STATUS, ROOM, VERSIONS, type CompareComment, type VersionId } from './compareData'
+import { CHANGES, GITHUB_STATUS, VERSIONS, type CompareComment, type VersionId } from './compareData'
 import type { DraftPin } from './useCompare'
+import { roleInfo } from '@/data/roles'
+import { usePlan } from '@/data/planStore'
+import { roomPath, RoomViewTabs } from '@/pages/rooms/RoomShell'
 
 export type Tone = 'basic' | 'simple'
 
@@ -17,8 +20,13 @@ export type Tone = 'basic' | 'simple'
 
 // 같은 화면이 두 곳에 있어요: 프론트 방의 "버전 비교" 탭(/rooms/front/compare) · 사이드바 도구 › 버전 비교(/tools/compare)
 // 지금 들어온 곳 기준으로 기본/심플 전환 주소를 만들어서, 도구에서 열었으면 도구 안에 머물러요
+/** 지금 주소의 방 ('/rooms/design/compare' → 'design'). 도구에서 열었으면 FE 방 (피그마 기준) */
+function roomOf(pathname: string) {
+  return pathname.match(/^\/rooms\/([^/]+)\/compare/)?.[1] ?? 'front'
+}
+
 function variantsFor(pathname: string) {
-  const base = pathname.startsWith('/tools') ? '/tools/compare' : '/rooms/front/compare'
+  const base = pathname.startsWith('/tools') ? '/tools/compare' : `/rooms/${roomOf(pathname)}/compare`
   return [
     { id: 'basic', label: '기본', to: base },
     { id: 'simple', label: '심플', to: `${base}-simple` },
@@ -28,20 +36,26 @@ function variantsFor(pathname: string) {
 export function CompareShell({ variant, children }: { variant: Tone; children: ReactNode }) {
   const soon = useSoon()
   const simple = variant === 'simple'
-  const VARIANTS = variantsFor(useLocation().pathname)
+  const { pathname } = useLocation()
+  const VARIANTS = variantsFor(pathname)
+  // 머리줄 방 이름 · 인원 · 대화 탭은 들어온 방 기준
+  const room = roomOf(pathname)
+  const roles = usePlan().roles
+  const roomName = room === 'all' ? '전체 원정대' : roleInfo(room).label
+  const people = room === 'all' ? `${roles.reduce((n, r) => n + r.people, 0)}명` : `${roles.find((r) => (r.role ?? r.id) === room)?.people ?? 0}명`
   return (
     <div className="flex min-h-full w-full flex-col px-(--gutter) pt-(--page-top) pb-6">
       <header className="flex min-h-[31px] flex-wrap items-center gap-x-2.5 gap-y-3">
         <div className="flex items-center gap-2.5 @5xl:min-w-[228px]">
           {simple && <img src={dotRoom} alt="" className="size-2.5 shrink-0" />}
           <h1 className="text-[clamp(22px,1rem+1.2vw,28px)] leading-[1.2] font-bold tracking-[-0.02em] whitespace-nowrap text-ink">
-            {/* 방 이름을 누르면 프론트 방(대화)으로 돌아가요 */}
-            <Link to="/rooms/front" className="rounded hover:underline" aria-label={`${ROOM.name} 방으로 돌아가기`}>
-              {ROOM.name}
+            {/* 방 이름을 누르면 그 방(대화)으로 돌아가요 */}
+            <Link to={roomPath(room)} className="rounded hover:underline" aria-label={`${roomName} 방으로 돌아가기`}>
+              {roomName}
             </Link>
             <span className="sr-only"> · 버전 비교</span>
           </h1>
-          <span className="text-[13px] whitespace-nowrap text-muted">{ROOM.people}</span>
+          <span className="text-[13px] whitespace-nowrap text-muted">{people}</span>
           {simple && (
             <button
               type="button"
@@ -53,21 +67,7 @@ export function CompareShell({ variant, children }: { variant: Tone; children: R
           )}
         </div>
 
-        <nav aria-label="방 보기" className={`flex items-center gap-0.5 bg-fill-2 p-[3px] ${simple ? 'rounded-2xl' : 'rounded-[15px]'}`}>
-          <Link
-            to="/rooms/front"
-            className={`rounded-md text-[13px] font-medium whitespace-nowrap text-muted hover:text-ink ${simple ? 'px-3 py-[5px]' : 'px-2.5 py-1'}`}
-          >
-            대화
-          </Link>
-          <Link
-            to={simple ? VARIANTS[1].to : VARIANTS[0].to}
-            aria-current="page"
-            className={`bg-fill-3 text-[13px] font-bold whitespace-nowrap text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${simple ? 'rounded-[13px] px-3 py-[5px]' : 'rounded-xl px-2.5 py-1'}`}
-          >
-            버전 비교
-          </Link>
-        </nav>
+        <RoomViewTabs room={room} current="compare" compareTo={simple ? VARIANTS[1].to : VARIANTS[0].to} simple={simple} />
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {/* 기본/심플 전환은 뺐어요 (Figma 최종 12 에 없음) — 심플 화면은 주소 /rooms/front/compare-simple 로 볼 수 있어요 */}
@@ -88,8 +88,8 @@ export function CompareShell({ variant, children }: { variant: Tone; children: R
 /** 역할 칩 (디자인 · 프론트) — 코멘트 작성자 옆 */
 export function RoleTag({ role }: { role: RoleId }) {
   return (
-    <span className="rounded-lg px-1.5 py-0.5 text-[10px] leading-normal font-bold whitespace-nowrap" style={{ background: ROLE[role].bg, color: ROLE[role].color }}>
-      {ROLE[role].label}
+    <span className="rounded-lg px-1.5 py-0.5 text-[10px] leading-normal font-bold whitespace-nowrap" style={{ background: roleInfo(role).bg, color: roleInfo(role).color }}>
+      {roleInfo(role).label}
     </span>
   )
 }
@@ -203,7 +203,7 @@ function pinColors(c: CompareComment, tone: Tone) {
   // 밝은 핀 위 숫자는 어두운 글자로 (피그마는 밝은 글자라 읽기 어려워 대비를 맞춤)
   if (c.resolved) return { background: '#a3a3a3', color: '#17181a' }
   if (tone === 'simple') return { background: '#1d4ed8', color: '#eeeeec' }
-  return { background: c.role === 'design' ? '#f2ff9b' : c.role === 'front' ? '#ece8fd' : ROLE[c.role].color, color: '#17181a' }
+  return { background: c.role === 'design' ? '#f2ff9b' : c.role === 'front' ? '#ece8fd' : roleInfo(c.role).color, color: '#17181a' }
 }
 
 /** 미리보기 위에 올리는 것: 자리 찍기 버튼 · 바뀐 곳 점선 · 코멘트 핀 · 새로 찍은 자리 */
@@ -251,7 +251,7 @@ export function PreviewMarks({
             key={c.id}
             type="button"
             aria-pressed={on}
-            aria-label={`${c.id}번 코멘트 · ${c.author} (${ROLE[c.role].label})${c.resolved ? ' · 해결됨' : ''}`}
+            aria-label={`${c.id}번 코멘트 · ${c.author} (${roleInfo(c.role).label})${c.resolved ? ' · 해결됨' : ''}`}
             onClick={() => onSelect(c.id)}
             className={`${PIN_SHAPE} absolute border-white transition-transform before:absolute before:-inset-1.5 hover:scale-110 focus-visible:outline-[#111] ${on ? 'z-10 scale-110 ring-2 ring-[#111]' : ''}`}
             style={{ left: c.pin.x, top: c.pin.y, ...pinColors(c, tone) }}

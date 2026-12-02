@@ -1,6 +1,5 @@
 // 메시지 아래에 붙는 것들: 링크 칩 · Figma 미리보기 카드 · GitHub PR 카드 · 넘겨주기 배지.
 import { Link } from 'react-router-dom'
-import { ROLE } from '@/data/mock'
 import { dueDay, routeText, statusText, useRequest } from '@/data/requestStore'
 import { useSoon } from '@/ui/toast'
 import dotStage from '@/assets/rooms/dot-stage-summit.svg'
@@ -9,6 +8,7 @@ import markerDone from '@/assets/rooms/marker-done.svg'
 import markerTodo from '@/assets/rooms/marker-todo.svg'
 import thumbMypage from '@/assets/rooms/thumb-mypage-screen.svg'
 import type { Attachment, FigmaAttachment, HandoffAttachment, LinkAttachment, PrAttachment, PrStage, StageState } from './roomData'
+import { roleInfo } from '@/data/roles'
 
 /** GITHUB · FIGMA 같은 출처 칩 (고정폭 10px) */
 export function SourceChip({ children, className = 'bg-fill-2' }: { children: string; className?: string }) {
@@ -190,7 +190,7 @@ export function PrCard({ item }: { item: PrAttachment }) {
 export function HandoffBadge({ item, id }: { item: HandoffAttachment; id?: string }) {
   // 연결된 넘겨주기 카드가 있으면 그 카드의 지금 상태로 (확인하면 "확인 완료"로 바뀜)
   const linked = useRequest(item.requestId)
-  const strong = linked ? `${ROLE[linked.toRole].label}에 넘겨줌` : item.strong
+  const strong = linked ? `${roleInfo(linked.toRole).label}에 넘겨줌` : item.strong
   const rest = linked ? `· 마감 ${dueDay(linked.due)} · ${statusText(linked)}` : item.rest
   return (
     <Link

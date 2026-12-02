@@ -1,6 +1,6 @@
 // 요청 화면(06 · 08 · 09 · 10)의 타입과 고정 문구. 요청 내용 자체는 @/data/requestStore 에 있어요.
-import type { RoleId } from '@/data/mock'
 import { demoNow } from '@/data/requestStore'
+import type { TeamRoleId } from '@/data/roles'
 
 /* ───────── 타입 ───────── */
 
@@ -18,7 +18,7 @@ export interface RecordItem {
   chip: string
   tone: RecordTone
   author: string
-  role: RoleId
+  role: TeamRoleId
   at: string
   text: string
 }

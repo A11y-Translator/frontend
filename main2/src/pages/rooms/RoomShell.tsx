@@ -37,14 +37,16 @@
 //   · 보낸 메시지는 저장소(@/data/roomStore)에, 요청 · 넘겨주기 · 수정 요청 · 확인 · 막힘 줄은 카드 기록(./roomEvents)에서 와요.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router-dom'
-import { ROLE, type RoleId } from '@/data/mock'
 import { useSession } from '@/data/sessionStore'
 import { AttachmentView, HandoffBadge } from './RoomAttachments'
 import type { EventItem, FeedItem, HandoffAttachment, MessageItem } from './roomData'
+import { roleInfo, type TeamRoleId } from '@/data/roles'
 
 /* ───────── 틀 ───────── */
 
 export interface RoomShellProps {
+  /** 어느 방인지 ('all' = 전체 원정대) — 제목 옆에 "대화 | 버전 비교" 탭이 붙어요 */
+  room?: 'all' | TeamRoleId
   title: string
   count: string
   icon?: ReactNode
@@ -55,7 +57,7 @@ export interface RoomShellProps {
   children?: ReactNode
 }
 
-export function RoomShell({ title, count, icon, headerExtra, feed, side, gap = 'normal', children }: RoomShellProps) {
+export function RoomShell({ room, title, count, icon, headerExtra, feed, side, gap = 'normal', children }: RoomShellProps) {
   return (
     // 넓으면(@4xl↑) 화면 높이에 딱 맞추고 대화만 안에서 스크롤, 좁으면 한 줄로 쌓여 페이지가 스크롤
     <div className="flex w-full shrink-0 flex-col px-(--gutter) pt-(--page-top) pb-[19px] @4xl:min-h-[560px] @4xl:flex-[1_1_0%]">
@@ -68,6 +70,7 @@ export function RoomShell({ title, count, icon, headerExtra, feed, side, gap = '
             {count}
           </p>
         </div>
+        {room && <RoomViewTabs room={room} current="chat" />}
         {headerExtra}
       </header>
 
@@ -107,7 +110,7 @@ export interface RoomFeedProps {
   children?: ReactNode
   handoff?: RoomHandoff
   /** 역할 방이면 그 역할. 내 역할과 다르면 대화는 막고 "요청 보내기"만 열어 둬요 (전체 방은 비워 둠 → 누구나 대화) */
-  room?: RoleId
+  room?: TeamRoleId
 }
 
 /** 대화 → 카드 전환 (기획안 §7-3): 링크가 있는 메시지에서 '넘겨주기' */
@@ -119,7 +122,7 @@ export interface HandoffLink {
 }
 export interface RoomHandoff {
   /** 이 방(보내는 역할)의 메시지에만 버튼이 붙음 */
-  room: RoleId
+  room: TeamRoleId
   /** 이미 넘겨준 메시지 → 그 자리에 보여 줄 배지 */
   done: Record<string, HandoffAttachment>
   onStart: (item: MessageItem, link: HandoffLink) => void
@@ -200,7 +203,7 @@ export function MessageRow({
   showRoomChip?: boolean
   handoff?: RoomHandoff
 }) {
-  const role = ROLE[item.role]
+  const role = roleInfo(item.role)
   // 넘겨주기 버튼: 이 방 사람이 올린, 링크가 있고 아직 넘겨주지 않은 메시지에만
   const sent = handoff?.done[item.id]
   const link = handoff && !sent && item.role === handoff.room && !item.attachments?.some((a) => a.type === 'handoff') ? handoffLink(item) : null
@@ -282,13 +285,13 @@ export function EventRow({ item }: { item: EventItem }) {
 /* ───────── 다른 역할의 방: 대화 대신 요청 ───────── */
 
 /** 방 제목 줄 "요청 보내기" 주소: 내 방이면 그 방에서 다른 역할에게, 다른 역할의 방이면 그 역할에게 (모달은 지금 방 위에) */
-export function useRequestHref(room: RoleId) {
+export function useRequestHref(room: TeamRoleId) {
   const me = useSession()?.user.role
   return !me || me === room ? `/requests/new?room=${room}` : `/requests/new?room=${me}&to=${room}&on=${room}`
 }
 
 /** 입력칸 자리에 놓는 안내 줄 — 이 방 역할에게 요청 보내기 (요청하기 모달은 지금 방 위에 열려요) */
-function ReadOnlyBar({ room, me }: { room: RoleId; me: RoleId }) {
+function ReadOnlyBar({ room, me }: { room: TeamRoleId; me: TeamRoleId }) {
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line bg-fill py-2.5 pr-2.5 pl-3">
       <p className="flex min-w-0 items-center gap-2 text-[13px] leading-normal text-muted">
@@ -297,15 +300,15 @@ function ReadOnlyBar({ room, me }: { room: RoleId; me: RoleId }) {
           <path d="M4.6 6.2V4.6a2.4 2.4 0 0 1 4.8 0v1.6" />
         </svg>
         <span>
-          {ROLE[room].label} 방은 {ROLE[room].label} 역할만 대화할 수 있어요. 필요한 게 있으면 요청을 보내 주세요.
-          <span className="sr-only"> (나는 {ROLE[me].label} 역할)</span>
+          {roleInfo(room).label} 방은 {roleInfo(room).label} 역할만 대화할 수 있어요. 필요한 게 있으면 요청을 보내 주세요.
+          <span className="sr-only"> (나는 {roleInfo(me).label} 역할)</span>
         </span>
       </p>
       <Link
         to={`/requests/new?room=${me}&to=${room}&on=${room}`}
         className="shrink-0 rounded-[15px] bg-primary px-3.5 py-[7px] text-[13px] leading-normal font-semibold whitespace-nowrap text-on-primary transition hover:brightness-105"
       >
-        {ROLE[room].label}에 요청 보내기
+        {roleInfo(room).label}에 요청 보내기
       </Link>
     </div>
   )
@@ -358,5 +361,27 @@ export function Composer({ placeholder, onSend, label = '메시지 입력', lead
         보내기
       </button>
     </form>
+  )
+}
+
+/* ───────── 대화 | 버전 비교 탭 (모든 방 공통) ───────── */
+
+/** 방 주소: 전체 원정대는 /rooms/all, 역할 방은 그 역할의 방 */
+export const roomPath = (room: 'all' | TeamRoleId) => (room === 'all' ? '/rooms/all' : roleInfo(room).path)
+
+/** 방 머리줄의 "대화 | 버전 비교" 탭 — 버전 비교 화면(compare/parts.tsx)도 같은 탭을 써요 */
+export function RoomViewTabs({ room, current, compareTo, simple = false }: { room: 'all' | TeamRoleId; current: 'chat' | 'compare'; /** 버전 비교 주소 (기본: 그 방의 /compare) */ compareTo?: string; simple?: boolean }) {
+  const base = roomPath(room)
+  const on = `bg-fill-3 text-[13px] font-bold whitespace-nowrap text-ink shadow-[0_1px_2px_rgba(0,0,0,0.08)] ${simple ? 'rounded-[13px] px-3 py-[5px]' : 'rounded-xl px-2.5 py-1'}`
+  const off = `rounded-md text-[13px] font-medium whitespace-nowrap text-muted hover:text-ink ${simple ? 'px-3 py-[5px]' : 'px-2.5 py-1'}`
+  return (
+    <nav aria-label="방 보기" className={`flex items-center gap-0.5 bg-fill-2 p-[3px] ${simple ? 'rounded-2xl' : 'rounded-[15px]'}`}>
+      <Link to={base} aria-current={current === 'chat' ? 'page' : undefined} className={current === 'chat' ? on : off}>
+        대화
+      </Link>
+      <Link to={compareTo ?? `${base}/compare`} aria-current={current === 'compare' ? 'page' : undefined} className={current === 'compare' ? on : off}>
+        버전 비교
+      </Link>
+    </nav>
   )
 }

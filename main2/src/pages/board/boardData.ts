@@ -19,7 +19,9 @@ export const SOURCE_LABEL: Record<TodoSource, string> = { plan: '기획안', ai:
 
 // 최종 마감 칩은 시작하기에서 정한 마감일로 만들어요 (@/data/planStore 의 deadlineChip)
 
-/** 역할(방) 카드 — Figma "01 메인": 방마다 AI 요약 · 최근 자료 · 마지막 메시지가 달라요 */
+/** 역할(방) 카드 — Figma "01 메인": 방마다 AI 요약 · 최근 자료 · 마지막 메시지가 달라요.
+ *  화면에는 그 스페이스의 넘겨주기 카드 · 방 대화로 만든 값이 먼저 나오고 (boardLive.ts),
+ *  아래 예시(피그마 글자)는 기본 스페이스에서 아직 그런 값이 없을 때만 채워요. */
 export interface RoomCardData {
   role: RoleId
   /** "새 메시지 3" — 방에 안 읽은 메시지 수 (서버 연결 전 예시 값) */
@@ -29,7 +31,7 @@ export interface RoomCardData {
   lastMessage: { title: string; when: string; lines: string[] }
 }
 
-/** 화면에 놓이는 순서: (흐름) · 디자인 방 / 프론트 방 · 백 방 */
+/** 피그마 예시 — 기본 스페이스(a11y-team)에서만 빈칸 채우기로 써요 */
 export const ROOM_CARDS: RoomCardData[] = [
   {
     role: 'design',
@@ -83,7 +85,7 @@ export const SECTION_SHEET = {
     },
     {
       role: 'front',
-      label: '프론트',
+      label: 'FE',
       todos: [
         { id: 's2-f1', label: '피드 목록 화면 만들기', source: 'plan', added: true },
         { id: 's2-f2', label: '로그인 API 대기 중 목업 데이터로 연결', source: 'ai', added: true },
@@ -91,7 +93,7 @@ export const SECTION_SHEET = {
     },
     {
       role: 'back',
-      label: '백',
+      label: 'BE',
       todos: [
         { id: 's2-b1', label: '피드 조회 API 명세', source: 'plan', added: true },
         { id: 's2-b2', label: '피드 정렬 기준 정하기', source: 'ai', added: false },
@@ -145,8 +147,8 @@ export const ROUTE_SECTIONS: RouteSection[] = [
     note: '모든 화면의 공통 기반',
     parts: [
       { label: '디자인', todos: [{ id: 'r0-d1', label: '컬러·타이포 기초 세팅', source: 'plan', added: true }] },
-      { label: '프론트', todos: [{ id: 'r0-f1', label: '프로젝트·라우팅 세팅', source: 'plan', added: true }] },
-      { label: '백엔드', todos: [{ id: 'r0-b1', label: 'DB 구조 설계', source: 'plan', added: true }] },
+      { label: 'FE', todos: [{ id: 'r0-f1', label: '프로젝트·라우팅 세팅', source: 'plan', added: true }] },
+      { label: 'BE', todos: [{ id: 'r0-b1', label: 'DB 구조 설계', source: 'plan', added: true }] },
     ],
   },
   {
@@ -163,14 +165,14 @@ export const ROUTE_SECTIONS: RouteSection[] = [
         ],
       },
       {
-        label: '프론트',
+        label: 'FE',
         todos: [
           { id: 'r1-f1', label: '로그인 폼 화면 만들기', source: 'plan', added: true },
           { id: 'r1-f2', label: '입력 오류 메시지 처리', source: 'ai', added: false },
         ],
       },
       {
-        label: '백엔드',
+        label: 'BE',
         todos: [
           { id: 'r1-b1', label: '로그인 API 명세 작성', source: 'plan', added: true },
           { id: 'r1-b2', label: '토큰 만료 처리 방식 정하기', source: 'ai', added: false },

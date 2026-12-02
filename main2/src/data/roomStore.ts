@@ -9,9 +9,10 @@ import { onSpaceChange, readJSON, spaceKey, writeJSON } from '@/api/storage'
 import { pull, push } from '@/api/sync'
 import type { Attachment } from '@/pages/rooms/roomData'
 import type { RoleId } from './mock'
+import type { TeamRoleId } from './roles'
 
 /** 'all' = 전체 원정대 방 (여기에 쓴 메시지는 세 방 모두에 보임) */
-export type RoomId = 'all' | RoleId
+export type RoomId = 'all' | TeamRoleId
 export const ROOM_IDS: RoomId[] = ['all', 'design', 'front', 'back']
 
 export interface RoomMessage {
@@ -109,10 +110,10 @@ export function hydrateRooms() {
 
 /* ───────── "넘겨주기"를 누른 메시지 표시 (화면 상태 — 이 브라우저에만 저장) ───────── */
 
-const handoffKey = (room: RoleId, messageId: string) => `${room}:${messageId}`
+const handoffKey = (room: TeamRoleId, messageId: string) => `${room}:${messageId}`
 
 /** { 메시지 id → 넘겨주기 카드 id } — 이 방에서 이미 넘겨준 메시지 */
-export function useRoomHandoffs(room: RoleId): Record<string, string> {
+export function useRoomHandoffs(room: TeamRoleId): Record<string, string> {
   const all = useSyncExternalStore(subscribe, () => handoffs)
   const prefix = `${room}:`
   return Object.fromEntries(
@@ -122,7 +123,7 @@ export function useRoomHandoffs(room: RoleId): Record<string, string> {
   )
 }
 
-export function markHandoff(room: RoleId, messageId: string, cardId: string) {
+export function markHandoff(room: TeamRoleId, messageId: string, cardId: string) {
   handoffs = { ...handoffs, [handoffKey(room, messageId)]: cardId }
   writeJSON(spaceKey(HANDOFFS_KEY), handoffs)
   notify()

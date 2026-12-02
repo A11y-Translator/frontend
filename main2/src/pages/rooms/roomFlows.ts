@@ -3,7 +3,7 @@
 // useRoomFlows(role)        → [넘겨줄 것, 받을 것]  (FlowGroup 에 그대로 전달)
 // flowStatus(card, dir)     → 행 오른쪽 글자와 색 (막힘 N일째 / 마감 / 확인 대기 / 확인하기 / 요청 …)
 // roomSummary(cards, role)  → 방 카드의 한 줄 요약 (전체 방)
-import type { RoleId } from '@/data/mock'
+import type { TeamRoleId } from '@/data/roles'
 import { blockedDays, dueDay, dueShort, dueState, isFixing, sortByUrgency, useRequests, type HandoffCard } from '@/data/requestStore'
 import type { FlowGroupData, FlowItem, FlowTone } from './roomData'
 
@@ -44,7 +44,7 @@ function flowItem(card: HandoffCard, dir: Dir): FlowItem {
 }
 
 /** 넘겨줄 것 = 이 방이 보내는 카드 · 받을 것 = 이 방이 받는 카드. 확인이 끝난 카드는 빠져요 (기획안 §8-4) */
-export function roomFlows(cards: readonly HandoffCard[], role: RoleId): FlowGroupData[] {
+export function roomFlows(cards: readonly HandoffCard[], role: TeamRoleId): FlowGroupData[] {
   // 기획안 §7-2 정렬: 막힘·마감 지남 → 마감 임박 → 확인 대기 → 나머지
   const open = sortByUrgency(cards)
   const out = open.filter((c) => c.fromRole === role).map((c) => flowItem(c, 'out'))
@@ -55,12 +55,12 @@ export function roomFlows(cards: readonly HandoffCard[], role: RoleId): FlowGrou
   ]
 }
 
-export function useRoomFlows(role: RoleId): FlowGroupData[] {
+export function useRoomFlows(role: TeamRoleId): FlowGroupData[] {
   return roomFlows(useRequests(), role)
 }
 
 /** 방의 지금 상황을 한 줄로 (급한 것 두 개) */
-export function roomSummary(cards: readonly HandoffCard[], role: RoleId) {
+export function roomSummary(cards: readonly HandoffCard[], role: TeamRoleId) {
   const phrases = sortByUrgency(cards)
     .filter((c) => c.fromRole === role || c.toRole === role)
     .slice(0, 2)

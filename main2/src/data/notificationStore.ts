@@ -6,9 +6,9 @@ import { api } from '@/api'
 import { isMock } from '@/api/config'
 import { onSpaceChange, readJSON, spaceKey } from '@/api/storage'
 import { pull, push } from '@/api/sync'
-import type { RoleId } from './mock'
 import { dayDiff, demoNow, parseWhen, useRequests, type HandoffCard, type HistoryKind, type HistoryRecord } from './requestStore'
 import { useSession } from './sessionStore'
+import type { TeamRoleId } from './roles'
 
 /* ───────── 타입 ───────── */
 
@@ -20,8 +20,8 @@ export interface Notification {
   /** 요청 받음 · 수락 · 날짜 제안 · 확인 필요 · 수정 요청 · 막힘 · 확인 완료 … */
   label: string
   /** 알림을 만든 쪽 → 받는 쪽 */
-  fromRole: RoleId
-  toRole: RoleId
+  fromRole: TeamRoleId
+  toRole: TeamRoleId
   /** 누가 */
   actor: string
   /** 카드(항목) 이름 */

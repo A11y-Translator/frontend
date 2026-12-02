@@ -8,7 +8,7 @@
 // 단계(이름 · 기간 · 진행률)는 아직 서버에 없어 flowData.ts 의 예시 값, 노드는 requestStore 의 진짜 카드예요.
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ROLE, type RoleId } from '@/data/mock'
+import { type RoleId } from '@/data/mock'
 import { deadlineChip, usePlan } from '@/data/planStore'
 import {
   acceptProposedDate,
@@ -30,6 +30,7 @@ import { Page } from '@/layout/Page'
 import { GhostButton, Mono, PrimaryButton, Segmented } from '@/ui'
 import { useToast } from '@/ui/toast'
 import { PHASES, phaseOf, type Phase } from './flowData'
+import { roleInfo } from '@/data/roles'
 
 type View = 'node' | 'list'
 type RoleFilter = 'all' | RoleId
@@ -43,8 +44,8 @@ const VIEWS = [
 const ROLE_FILTERS: { value: RoleFilter; label: string }[] = [
   { value: 'all', label: '전체' },
   { value: 'design', label: '디자인' },
-  { value: 'front', label: '프론트' },
-  { value: 'back', label: '백' },
+  { value: 'front', label: 'FE' },
+  { value: 'back', label: 'BE' },
 ]
 const STATE_FILTERS: { value: StateFilter; label: string }[] = [
   { value: 'blocked', label: '막힘' },
@@ -81,7 +82,8 @@ export function FlowPage() {
   const me = useSession()?.user.role ?? 'front'
   const [view, setView] = useState<View>('node')
   const [role, setRole] = useState<RoleFilter>('all')
-  const [states, setStates] = useState<StateFilter[]>([])
+  // 칸마다 하나만: 다른 칩을 누르면 이전 선택이 풀리고, 같은 칩을 다시 누르면 꺼져요
+  const [state, setState] = useState<StateFilter | null>(null)
   const [hideDone, setHideDone] = useState(false)
   // 처음에는 가장 급한 카드(막힘)를 열어 둠 — 피그마처럼
   const [selectedId, setSelectedId] = useState<string | null>(() => [...cards].filter(isOpen).sort((a, b) => urgency(a) - urgency(b))[0]?.id ?? null)
@@ -99,11 +101,21 @@ export function FlowPage() {
   const visible = cards.filter(
     (c) =>
       (role === 'all' || c.fromRole === role || c.toRole === role) &&
-      states.every((f) => matchesState(c, f)) &&
+      (state === null || matchesState(c, state)) &&
       !(hideDone && !isOpen(c)),
   )
   const selected = cards.find((c) => c.id === selectedId) ?? null
-  const toggleState = (f: StateFilter) => setStates((cur) => (cur.includes(f) ? cur.filter((x) => x !== f) : [...cur, f]))
+  // 거르기를 바꾸면 오른쪽 상세도 바로 그 목록의 첫 카드(가장 급한 것)로 넘어가요
+  const applyFilter = (next: { role?: RoleFilter; state?: StateFilter | null; hideDone?: boolean }) => {
+    const r = next.role ?? role
+    const st = next.state === undefined ? state : next.state
+    const h = next.hideDone ?? hideDone
+    setRole(r)
+    setState(st)
+    setHideDone(h)
+    const list = cards.filter((c) => (r === 'all' || c.fromRole === r || c.toRole === r) && (st === null || matchesState(c, st)) && !(h && !isOpen(c)))
+    setSelectedId([...list].sort((a, b) => urgency(a) - urgency(b))[0]?.id ?? null)
+  }
   const activePhases = PHASES.filter((p) => p.state === 'active').map((p) => p.name)
 
   return (
@@ -148,7 +160,7 @@ export function FlowPage() {
       <div role="toolbar" aria-label="거르기" className="mt-4 flex flex-wrap items-center gap-1.5">
         <div role="group" aria-label="역할로 거르기" className="flex flex-wrap gap-1.5">
           {ROLE_FILTERS.map((f) => (
-            <FilterChip key={f.value} on={role === f.value} onClick={() => setRole(f.value)}>
+            <FilterChip key={f.value} on={role === f.value} onClick={() => applyFilter({ role: f.value })}>
               {f.label}
             </FilterChip>
           ))}
@@ -156,11 +168,11 @@ export function FlowPage() {
         <span aria-hidden className="mx-1 h-4 w-px bg-line" />
         <div role="group" aria-label="상태로 거르기" className="flex flex-wrap gap-1.5">
           {STATE_FILTERS.map((f) => (
-            <FilterChip key={f.value} on={states.includes(f.value)} onClick={() => toggleState(f.value)}>
+            <FilterChip key={f.value} on={state === f.value} onClick={() => applyFilter({ state: state === f.value ? null : f.value })}>
               {f.label}
             </FilterChip>
           ))}
-          <FilterChip on={hideDone} onClick={() => setHideDone((v) => !v)}>
+          <FilterChip on={hideDone} onClick={() => applyFilter({ hideDone: !hideDone })}>
             완료 숨기기
           </FilterChip>
         </div>
@@ -264,7 +276,7 @@ function NodeBoard({ cards, selectedId, onSelect }: { cards: HandoffCard[]; sele
 
 function Node({ card, on, onSelect }: { card: HandoffCard; on: boolean; onSelect: (id: string) => void }) {
   const tone = nodeTone(card)
-  const from = ROLE[card.fromRole]
+  const from = roleInfo(card.fromRole)
   return (
     <button
       type="button"
@@ -417,11 +429,11 @@ function DetailPanel({ card, onClose }: { card: HandoffCard; onClose: () => void
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
         <dt className="text-muted">보내는 쪽</dt>
         <dd className="m-0 font-medium text-ink">
-          {card.maker} ({ROLE[card.fromRole].label})
+          {card.maker} ({roleInfo(card.fromRole).label})
         </dd>
         <dt className="text-muted">받는 쪽</dt>
         <dd className="m-0 font-medium text-ink">
-          {card.requester} ({ROLE[card.toRole].label})
+          {card.requester} ({roleInfo(card.toRole).label})
         </dd>
         <dt className="text-muted">데드라인</dt>
         <dd className="m-0 font-medium text-ink">

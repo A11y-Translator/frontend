@@ -4,15 +4,16 @@
 //   · from 을 뺀 나머지 역할이 "누구에게" 후보가 됩니다. 프론트 방에서는 피그마의 예시 값이 채워져 있어요.
 //   · mode="handoff" + preset: 대화의 링크에서 연 "넘겨주기" (기획안 §7-3) — 항목 이름과 링크가 채워져 있고, 받는 역할과 날짜만 고르면 돼요.
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { ROLE, type RoleId } from '@/data/mock'
+import { type RoleId } from '@/data/mock'
 import dotBack from '@/assets/dot-back.svg'
 import dotDesign from '@/assets/dot-design.svg'
 import dotFront from '@/assets/dot-front.svg'
 import { DialogFooter, FIELD_INPUT, FIELD_LABEL, FOCUS_WITHIN, FieldError, RequestDialog } from './requestParts'
 import { SEND, linkLabel, type DueMode } from './requestData'
+import { roleInfo, useTeamRoles, type TeamRoleId } from '@/data/roles'
 
 export interface SentRequest {
-  to: RoleId
+  to: TeamRoleId
   need: string
   due: string
   desc: string
@@ -22,9 +23,9 @@ export interface SentRequest {
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
-  from: RoleId
+  from: TeamRoleId
   /** "누구에게"를 처음부터 골라 둘 역할 (다른 역할의 방에서 그 역할에게 요청할 때) */
-  defaultTo?: RoleId
+  defaultTo?: TeamRoleId
   onSent: (request: SentRequest) => void
   mode?: 'request' | 'handoff'
   preset?: { need: string; links: string[] }
@@ -39,14 +40,16 @@ const COPY = {
 }
 
 const DOT: Record<RoleId, string> = { design: dotDesign, front: dotFront, back: dotBack }
-const ROLE_IDS = Object.keys(ROLE) as RoleId[]
 // "11/21" 처럼 날짜가 들어 있는지만 확인
 const HAS_DATE = /\d{1,2}\s*\/\s*\d{1,2}/
 
 export function RequestSendDialog({ open, onOpenChange, from, defaultTo, onSent, mode = 'request', preset, onCloseAutoFocus }: Props) {
   const id = useId()
   const copy = COPY[mode]
-  const targets = ROLE_IDS.filter((r) => r !== from)
+  // 받는 곳: 이 프로젝트의 역할 전부 (시작하기에서 추가한 역할도) — 나(보내는 방)는 빼고
+  const targets = useTeamRoles()
+    .map((r) => r.id)
+    .filter((r) => r !== from)
   // 넘겨주기: 링크 이름 · 링크 · 오늘까지가 채워진 채로 시작
   const filled =
     mode === 'handoff'
@@ -55,7 +58,7 @@ export function RequestSendDialog({ open, onOpenChange, from, defaultTo, onSent,
         ? SEND.filled
         : null
 
-  const [to, setTo] = useState<RoleId>(defaultTo && targets.includes(defaultTo) ? defaultTo : targets[0])
+  const [to, setTo] = useState<TeamRoleId>(defaultTo && targets.includes(defaultTo) ? defaultTo : targets[0])
   const [need, setNeed] = useState(filled?.need ?? '')
   const [dueMode, setDueMode] = useState<DueMode>(filled?.dueMode ?? 'custom')
   const [due, setDue] = useState(filled?.due ?? '')
@@ -130,11 +133,15 @@ export function RequestSendDialog({ open, onOpenChange, from, defaultTo, onSent,
                   className={`relative flex cursor-pointer items-center gap-1.5 border px-3.5 py-2 text-sm leading-normal whitespace-nowrap ${FOCUS_WITHIN} ${
                     on ? 'rounded-xl font-semibold' : 'rounded-[18px] border-line font-medium text-ink hover:bg-fill'
                   }`}
-                  style={on ? { background: ROLE[role].bg, borderColor: ROLE[role].color, color: ROLE[role].color } : undefined}
+                  style={on ? { background: roleInfo(role).bg, borderColor: roleInfo(role).color, color: roleInfo(role).color } : undefined}
                 >
                   <input type="radio" name={`${id}-to`} value={role} checked={on} onChange={() => setTo(role)} className="sr-only" />
-                  <img src={DOT[role]} alt="" className="size-2" />
-                  {ROLE[role].label}
+                  {role in DOT ? (
+                    <img src={DOT[role as RoleId]} alt="" className="size-2" />
+                  ) : (
+                    <span aria-hidden className="size-2 rounded-full" style={{ background: roleInfo(role).color }} />
+                  )}
+                  {roleInfo(role).label}
                 </label>
               )
             })}

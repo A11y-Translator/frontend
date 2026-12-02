@@ -4,7 +4,6 @@
 //   const handoff = useRoomHandoff('design', feed)
 //   <RoomFeed … handoff={handoff.feed} />   +   {handoff.dialog}  (RoomShell 의 children 자리)
 import { useState, type ReactNode } from 'react'
-import { ROLE, type RoleId } from '@/data/mock'
 import { handOff, useRequests } from '@/data/requestStore'
 import { markHandoff, useRoomHandoffs } from '@/data/roomStore'
 import { RequestSendDialog, type SentRequest } from '@/pages/request/RequestSendDialog'
@@ -12,8 +11,9 @@ import { useToast } from '@/ui/toast'
 import type { HandoffLink, RoomHandoff } from './RoomShell'
 import type { HandoffAttachment, MessageItem } from './roomData'
 import type { RoomFeedState } from './useRoomFeed'
+import { roleInfo, type TeamRoleId } from '@/data/roles'
 
-export function useRoomHandoff(room: RoleId, feed: RoomFeedState): { feed: RoomHandoff; dialog: ReactNode } {
+export function useRoomHandoff(room: TeamRoleId, feed: RoomFeedState): { feed: RoomHandoff; dialog: ReactNode } {
   const toast = useToast()
   // n: 모달을 열 때마다 입력값을 새로 시작하려고 세는 번호
   const [target, setTarget] = useState<{ item: MessageItem; link: HandoffLink; n: number } | null>(null)
@@ -46,8 +46,8 @@ export function useRoomHandoff(room: RoleId, feed: RoomFeedState): { feed: RoomH
     })
     markHandoff(room, target.item.id, card.id)
     // 대화의 '넘겨주기' 줄은 카드 기록에서 만들어져요 (받는 방 · 전체 방에도 같이 보임 — roomEvents)
-    feed.announce(`${ROLE[card.toRole].label}에 ${card.title} 넘겨줬어요`)
-    toast(merged ? `기다리던 "${card.title}" 카드를 전달됨으로 바꿨어요 · ${ROLE[card.toRole].label} 확인 대기` : `${ROLE[card.toRole].label}에 넘겨줬어요 · 흐름에 올라갔어요`)
+    feed.announce(`${roleInfo(card.toRole).label}에 ${card.title} 넘겨줬어요`)
+    toast(merged ? `기다리던 "${card.title}" 카드를 전달됨으로 바꿨어요 · ${roleInfo(card.toRole).label} 확인 대기` : `${roleInfo(card.toRole).label}에 넘겨줬어요 · 흐름에 올라갔어요`)
     setOpen(false)
   }
 

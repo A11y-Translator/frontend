@@ -27,6 +27,7 @@ export function DesignRoomPage() {
 
   return (
     <RoomShell
+      room="design"
       title={DESIGN_ROOM.title}
       count={DESIGN_ROOM.count}
       icon={<img src={titleDot} alt="" className="size-[7px] shrink-0" />}
