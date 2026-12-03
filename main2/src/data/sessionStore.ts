@@ -113,9 +113,9 @@ export async function signUp(name: string, email: string, password: string) {
   setSession(await api.auth.register({ name, email, password }))
 }
 
-/** 구글 로그인. 목업에서는 예시 사용자로 바로 들어가요 */
-export async function signInWithGoogle() {
-  setSession(await api.auth.loginWithGoogle({}))
+/** 구글 로그인 (서버 POST /auth/google { credential }). credential = 구글 로그인 창이 준 ID 토큰. 목업에서는 없이 예시 사용자로 들어가요 */
+export async function signInWithGoogle(credential?: string) {
+  setSession(await api.auth.loginWithGoogle(credential ? { credential } : {}))
 }
 
 export function signOut() {

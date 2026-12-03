@@ -7,4 +7,7 @@ export const API_URL = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$
 /** true = 목업 모드 (서버 없이 localStorage 로만 동작) */
 export const isMock = API_URL === ''
 
+/** 구글 로그인 OAuth 클라이언트 ID (서버 모드에서만 씀) */
+export const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim()
+
 export const API_MODE: 'mock' | 'http' = isMock ? 'mock' : 'http'

@@ -114,7 +114,7 @@ src/
 | 기능 | 지금 동작 (목업) | API (`VITE_API_URL` 뒤에 붙음) | 요청 → 응답 | 프론트 연결 (`api.*` ← 부르는 곳) |
 | --- | --- | --- | --- | --- |
 | 이메일 로그인 | 아무 값이나 통과, 예시 사용자(김혜승 · 디자인) | `POST /auth/login` | `LoginInput { email, password }` → `Session { token, user: User }` | `api.auth.login` ← `sessionStore.signIn` |
-| 구글 로그인 | 예시 사용자로 바로 로그인 | `POST /auth/google` | `GoogleLoginInput { credential? }` → `Session` | `api.auth.loginWithGoogle` ← `sessionStore.signInWithGoogle` |
+| 구글 로그인 | 예시 사용자로 바로 로그인 | `POST /auth/google` | `GoogleLoginInput { credential }` → `Session` (토큰이 틀리면 400 `invalid_google_token`, 서버에 클라이언트 ID 가 없으면 501) | `api.auth.loginWithGoogle` ← `sessionStore.signInWithGoogle` ← `layout/GoogleButton` (구글 공식 버튼) |
 | 로그아웃 | 세션 지움 | `POST /auth/logout` | – → 204 | `api.auth.logout` ← `sessionStore.signOut` |
 | 내 정보 | 저장된 세션 | `GET /auth/me` | – → `User { id, name, email, role }` | `api.auth.me` ← `sessionStore.hydrateSession` |
 | 원정 목록 (사이드바 "현재 원정") | 예시 3개 (`data/mock.ts`) | `GET /projects` | – → `ProjectSummary[]` (`current: true` = 서버가 보는 지금 원정대) | `api.projects.list` ← `projectStore.hydrateProject` → `sessionStore.setServerProjects` |
@@ -145,7 +145,9 @@ src/
 - 알림 목록 자체는 프론트가 카드의 `history` 에서 만들어 보여 줍니다. 서버의 `GET /notifications` 에서는 지금 `read` 만 가져다 씁니다(푸시 알림 등으로 넓힐 자리).
 - http 모드에서는 피그마 예시 대화(`pages/rooms/roomData.ts`)가 숨고 서버 메시지만 보입니다. 메시지에 `attachments`(Figma 미리보기 · PR 카드)를 넣어 주면 그대로 그려집니다.
 - 전체 방(`all`)에 쓴 메시지는 세 방 모두에 보입니다(프론트가 합쳐서 보여 줌).
-- 구글 로그인은 지금 버튼 → `POST /auth/google` 만 연결돼 있습니다. 실제로는 구글 로그인 창을 띄워 받은 ID 토큰을 `credential` 로 넣어야 합니다.
+- 구글 로그인: 서버 모드에서 `VITE_GOOGLE_CLIENT_ID` 를 넣으면 로그인 화면에 구글 공식 버튼(Google Identity Services)이 그려지고, 구글이 준 ID 토큰을 `credential` 로 `POST /auth/google` 에 보내요.
+  - 백엔드 `GOOGLE_CLIENT_ID` 와 **같은 값**이어야 해요. 만드는 법: 백엔드 README "구글 로그인" (OAuth 클라이언트 ID · 웹 애플리케이션 · 승인된 JavaScript 원본에 프론트 주소)
+  - 비워 두면 버튼을 눌렀을 때 "설정 전" 안내만 나와요. 목업 모드는 예시 사용자로 바로 들어가요.
 
 ## 아직 서버 · 주소가 없어 "준비 중" 알림만 뜨는 것
 

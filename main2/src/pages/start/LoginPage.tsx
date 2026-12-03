@@ -1,6 +1,6 @@
 // Figma: 00 로그인 · warm (1128:7519) — 사이드바 없이, 왼쪽 둥근 산 사진("Oreum 시작하기") + 오른쪽 종이색 로그인 패널.
 // 로그인은 api.auth 를 거칩니다 (@/data/sessionStore). 목업 모드에서는 아무 이메일 · 비밀번호로나 들어가고,
-// 구글로 로그인하기는 예시 사용자로 들어가요. 로그인되면 라우터(GuestOnly)가 시작하기(/start)로 보냅니다.
+// 구글로 로그인하기는 예시 사용자로 들어가요 (서버 모드는 구글 공식 버튼 → POST /auth/google, layout/GoogleButton). 로그인되면 라우터(GuestOnly)가 시작하기(/start)로 보냅니다.
 // "회원 가입하기"를 누르면 같은 패널이 가입 모양(이름 칸 추가)으로 바뀌어요 — 서버 POST /auth/register, 가입하면 바로 로그인.
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -8,8 +8,7 @@ import { errorMessage } from '@/api/http'
 import { signIn, signInWithGoogle, signUp } from '@/data/sessionStore'
 import logo from '@/assets/logo-oreum-ink.svg'
 import bgMountain from '@/assets/bg-mountain.jpg'
-import google from '@/assets/google.svg'
-import googleMask from '@/assets/google-mask.svg'
+import { GoogleButton } from '@/layout/GoogleButton'
 import { useSoon } from '@/ui/toast'
 
 const INPUT =
@@ -184,22 +183,7 @@ export function LoginPage() {
 
           <p className="mt-[11px] text-base font-medium tracking-[-0.006em] text-muted">or</p>
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void run(signInWithGoogle)}
-            className="mt-[11px] flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface text-[15px] font-medium tracking-[-0.006em] text-ink hover:bg-fill-2 disabled:opacity-60 @4xl:h-[34px] @4xl:text-xs"
-          >
-            {/* 구글 로고: 피그마와 같이 마스크(글자 G 모양) 안에 색 그림을 넣음 */}
-            <span
-              aria-hidden
-              className="block h-[20.37px] w-[19.96px] shrink-0"
-              style={{ maskImage: `url("${googleMask}")`, WebkitMaskImage: `url("${googleMask}")`, maskSize: '100% 100%', WebkitMaskSize: '100% 100%' }}
-            >
-              <img src={google} alt="" className="block size-full" />
-            </span>
-            구글로 로그인하기
-          </button>
+          <GoogleButton disabled={busy} onCredential={(credential) => void run(() => signInWithGoogle(credential))} onError={(message) => setErrors({ form: message })} />
 
           <ul className="mt-4 flex flex-col items-center gap-1 @4xl:mt-[12px] @4xl:gap-2">
             <li>
