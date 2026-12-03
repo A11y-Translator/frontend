@@ -1,6 +1,6 @@
 // [개발 서버 전용] 실제 URL 접근성 검사 서버.
 // 개발 서버가 이 컴퓨터의 크롬을 화면 없이(headless) 띄워 페이지를 열고, axe-core 로 WCAG 2.2 AA 검사를 합니다.
-// 검사 자체는 server/scan.ts — 배포 버전(Vercel)의 api/scan.ts 도 같은 코드로 검사해요.
+// 검사 자체는 main2/server/scan.ts — 배포 버전(Vercel)의 api/scan.ts 도 같은 코드로 검사해요.
 //
 //  - 진짜 브라우저에서 열기 때문에 React/Vite 같은 SPA, 지연 로딩, CORS 문제 없이 그대로 그려집니다.
 //  - 검사 화면을 페이지 전체(폭 1440, 최대 16000px)로 찍어 node_modules/.a11y-shots/ 에 저장 → 미리보기·이슈 상세 캡처로 씁니다.
@@ -28,7 +28,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import type { Browser } from 'playwright-core'
-import { friendlyError as scanError, scanUrl } from '../server/scan.ts'
+import { friendlyError as scanError, scanUrl } from '../main2/server/scan.ts'
 
 const require = createRequire(import.meta.url)
 const GOTO_TIMEOUT_MS = 25_000

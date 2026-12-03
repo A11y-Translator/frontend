@@ -1,6 +1,8 @@
 /// <reference lib="dom" />
 // ↑ page.evaluate 안의 코드는 브라우저에서 돌아서 window·document 타입이 필요해요
-// 실제 URL 접근성 검사 — 개발 서버(dev/inspectProxy.ts)와 배포 서버(api/scan.ts)가 같이 써요.
+// 실제 URL 접근성 검사 — 개발 서버(dev/inspectProxy.ts)와 배포 서버(main2/api/scan.ts · api/scan.ts)가 같이 써요.
+// 오름 폴더(main2) 안에 두는 이유: Vercel 오름 프로젝트(Root Directory = main2)는 main2 에만 패키지를 설치해서,
+// 밖에 두면 빌드(tsc)가 playwright-core 를 못 찾아요. 여기 두면 main2/node_modules → 맨 위 node_modules 순서로 찾아요.
 // 크롬으로 페이지를 열고 axe-core 로 WCAG 2.2 AA 검사를 한 뒤, 결과와 페이지 전체 캡처(jpg)를 돌려줘요.
 // 크롬을 어디서 가져올지(이 컴퓨터의 크롬 / 서버용 크롬)는 부르는 쪽이 정해서 browser 로 넘겨요.
 import { lookup } from 'node:dns/promises'
