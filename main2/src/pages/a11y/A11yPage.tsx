@@ -7,10 +7,12 @@
 //     → 끝나면 main1 이 프로젝트 id 를 알려 줌(postMessage) → 저장하고 그 프로젝트의 검사 결과 화면
 //  3) 다음부터는 바로 검사 결과 화면. 결과 화면의 "주소 바꾸기"를 누르면 1) 로 (재검사는 결과 화면의 버튼)
 //
-//  - 검사 결과 화면은 main1(C:\A11\src)의 화면을 본문에 꽉 차게 끼워 넣은 것이고, main1 은 끼워졌을 때
+//  - 검사 결과 화면은 main1(저장소 맨 위 src)의 화면을 본문에 꽉 차게 끼워 넣은 것이고, main1 은 끼워졌을 때
 //    자기 사이드바 · 진행도(3D 산) · 프로젝트 목록을 숨기고 색을 Figma 값으로 바꿔요 (src/web/layout/embed.ts · embedded.css)
 //  - 검사 주소 · 연결된 main1 프로젝트 id 는 지금은 이 브라우저에 저장 (서버가 붙으면 프로젝트 정보에 저장)
-//  - main1 주소는 .env 의 VITE_A11Y_URL 로 바꿀 수 있어요 (기본: http://localhost:5173 = main1 의 npm run dev).
+//  - main1 주소: 개발 중(npm run dev)에는 http://localhost:5173 (main1 의 npm run dev),
+//    배포 버전에서는 오름과 같은 사이트의 /a11y-app/ — 오름을 빌드할 때 main1 화면도 같이 빌드해서 넣어요 (scripts/build-a11y.mjs).
+//    검사는 오름 배포의 Vercel 서버 함수(api/scan.ts)가 해요. 다른 주소를 쓰려면 .env 의 VITE_A11Y_URL
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { currentSpace, readJSON, removeKey, spaceKey, writeJSON } from '@/api/storage'
 import { PROJECT, WORKSPACES } from '@/data/mock'
@@ -19,11 +21,13 @@ import { lastPage, pageName } from '@/layout/lastPage'
 import { useNavigate } from 'react-router-dom'
 import { GlassPanel, PageHeader, PrimaryButton } from '@/ui'
 
-const A11Y_URL = (import.meta.env.VITE_A11Y_URL as string | undefined)?.replace(/\/$/, '') || 'http://localhost:5173'
+const A11Y_URL =
+  (import.meta.env.VITE_A11Y_URL as string | undefined)?.replace(/\/$/, '') ||
+  (import.meta.env.DEV ? 'http://localhost:5173' : `${window.location.origin}/a11y-app`)
 const A11Y_ORIGIN = new URL(A11Y_URL).origin
 /**
  * 검사 앱이 이 컴퓨터의 개발 서버(npm run dev)인지 — 로그인 창 열기 · 로그인 상태 넘기기는 개발 서버에서만 돼요.
- * 배포된 검사 앱(VITE_A11Y_URL=https://…)은 Vercel 서버(api/scan.ts)가 공개된 주소만 검사해요.
+ * 배포된 오름(/a11y-app/)에서는 Vercel 서버 함수(api/scan.ts)가 공개된 주소만 검사해요.
  */
 const LOCAL_A11Y = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(A11Y_ORIGIN)
 
