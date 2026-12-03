@@ -53,4 +53,7 @@ export const router = createBrowserRouter([
   },
   // 화면 목록 (개발·시연용)
   { path: '/demo', element: <DemoIndex /> },
-])
+], {
+  // 오름 배포 안에서는 /a11y-app/ 아래에서 열려요 (main2/scripts/build-a11y.mjs). 혼자 열 때는 맨 앞(/)
+  basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/',
+})

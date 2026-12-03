@@ -1,4 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "buildCommand": "npm run build",
+  "functions": {
+    "api/scan.ts": {
+      "maxDuration": 60,
+      "includeFiles": "node_modules/@sparticuz/chromium/bin/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/a11y-app/(.*)", "destination": "/a11y-app/index.html" },
+    { "source": "/((?!api/|a11y-app/).*)", "destination": "/index.html" }
+  ]
 }

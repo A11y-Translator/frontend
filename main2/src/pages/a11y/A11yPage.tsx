@@ -7,10 +7,12 @@
 //     → 끝나면 main1 이 프로젝트 id 를 알려 줌(postMessage) → 저장하고 그 프로젝트의 검사 결과 화면
 //  3) 다음부터는 바로 검사 결과 화면. 결과 화면의 "주소 바꾸기"를 누르면 1) 로 (재검사는 결과 화면의 버튼)
 //
-//  - 검사 결과 화면은 main1(C:\A11\src)의 화면을 본문에 꽉 차게 끼워 넣은 것이고, main1 은 끼워졌을 때
+//  - 검사 결과 화면은 main1(저장소 맨 위 src)의 화면을 본문에 꽉 차게 끼워 넣은 것이고, main1 은 끼워졌을 때
 //    자기 사이드바 · 진행도(3D 산) · 프로젝트 목록을 숨기고 색을 Figma 값으로 바꿔요 (src/web/layout/embed.ts · embedded.css)
 //  - 검사 주소 · 연결된 main1 프로젝트 id 는 지금은 이 브라우저에 저장 (서버가 붙으면 프로젝트 정보에 저장)
-//  - main1 주소는 .env 의 VITE_A11Y_URL 로 바꿀 수 있어요 (기본: http://localhost:5173 = main1 의 npm run dev).
+//  - main1 주소: 개발 중(npm run dev)에는 http://localhost:5173 (main1 의 npm run dev),
+//    배포 버전에서는 오름과 같은 사이트의 /a11y-app/ — 오름을 빌드할 때 main1 화면도 같이 빌드해서 넣어요 (scripts/build-a11y.mjs).
+//    검사는 오름 배포의 Vercel 서버 함수(api/scan.ts)가 해요. 다른 주소를 쓰려면 .env 의 VITE_A11Y_URL
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { currentSpace, readJSON, removeKey, spaceKey, writeJSON } from '@/api/storage'
 import { PROJECT, WORKSPACES } from '@/data/mock'
@@ -19,8 +21,15 @@ import { lastPage, pageName } from '@/layout/lastPage'
 import { useNavigate } from 'react-router-dom'
 import { GlassPanel, PageHeader, PrimaryButton } from '@/ui'
 
-const A11Y_URL = (import.meta.env.VITE_A11Y_URL as string | undefined)?.replace(/\/$/, '') || 'http://localhost:5173'
+const A11Y_URL =
+  (import.meta.env.VITE_A11Y_URL as string | undefined)?.replace(/\/$/, '') ||
+  (import.meta.env.DEV ? 'http://localhost:5173' : `${window.location.origin}/a11y-app`)
 const A11Y_ORIGIN = new URL(A11Y_URL).origin
+/**
+ * 검사 앱이 이 컴퓨터의 개발 서버(npm run dev)인지 — 로그인 창 열기 · 로그인 상태 넘기기는 개발 서버에서만 돼요.
+ * 배포된 오름(/a11y-app/)에서는 Vercel 서버 함수(api/scan.ts)가 공개된 주소만 검사해요.
+ */
+const LOCAL_A11Y = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(A11Y_ORIGIN)
 
 /** 이 프로젝트의 검사 설정 (브라우저 저장) */
 interface A11ySetting {
@@ -260,7 +269,7 @@ const isOwnSite = (url: string) => {
  * 다른 사이트는 아무것도 보내지 않아요 (그때는 '로그인 창 열기'). 실패해도 검사는 그대로 진행해요.
  */
 async function shareOwnLogin(url: string) {
-  if (!isOwnSite(url)) return
+  if (!LOCAL_A11Y || !isOwnSite(url)) return
   try {
     const localStorageItems: { name: string; value: string }[] = []
     for (let i = 0; i < localStorage.length; i++) {
@@ -363,7 +372,10 @@ function UrlSetup({
               </p>
             )}
             <p id={`${id}-help`} className="text-xs leading-relaxed text-muted">
-              배포한 주소(https://…)나, 이 컴퓨터에서 켠 개발 서버 주소(http://localhost:…)를 넣을 수 있어요. 검사는 페이지 수에 따라 10초~2분쯤 걸려요.
+              {LOCAL_A11Y
+                ? '배포한 주소(https://…)나, 이 컴퓨터에서 켠 개발 서버 주소(http://localhost:…)를 넣을 수 있어요.'
+                : '인터넷에 공개된 주소(https://…)를 넣어 주세요. 내 컴퓨터 주소(localhost)는 검사할 수 없어요.'}{' '}
+              검사는 페이지 수에 따라 10초~2분쯤 걸려요.
             </p>
           </div>
 
@@ -393,8 +405,8 @@ function UrlSetup({
           </fieldset>
         </form>
 
-        {/* 로그인해야 보이는 화면 */}
-        <LoginSection url={checked.ok ? checked.url : null} />
+        {/* 로그인해야 보이는 화면 — 로그인 창(크롬)을 이 컴퓨터에 띄워야 해서 개발 서버에서만 */}
+        {LOCAL_A11Y && <LoginSection url={checked.ok ? checked.url : null} />}
 
         {onCancel && (
           <button type="button" onClick={onCancel} className="self-start rounded text-[13px] font-medium text-muted hover:text-ink">
@@ -535,11 +547,17 @@ function LoginSection({ url }: { url: string | null }) {
 function Offline({ onRetry }: { onRetry: () => void }) {
   return (
     <div role="alert" className="m-auto flex max-w-[440px] flex-col items-center gap-3 p-6 text-center">
-      <h1 className="text-base font-bold text-ink">접근성 검사 앱이 꺼져 있어요</h1>
+      <h1 className="text-base font-bold text-ink">{LOCAL_A11Y ? '접근성 검사 앱이 꺼져 있어요' : '접근성 검사 앱에 연결하지 못했어요'}</h1>
       <p className="text-sm leading-relaxed text-muted">
         검사는 전에 만든 A11y Translator 앱이 해요.
         <br />
-        <code className="font-mono text-ink">C:\A11</code> 폴더에서 <code className="font-mono text-ink">npm run dev</code> 를 켠 뒤 다시 시도해 주세요.
+        {LOCAL_A11Y ? (
+          <>
+            저장소 맨 위 폴더에서 <code className="font-mono text-ink">npm run dev</code> 를 켠 뒤 다시 시도해 주세요.
+          </>
+        ) : (
+          '잠시 후 다시 시도해 주세요. 계속 안 되면 검사 앱 배포 주소(VITE_A11Y_URL)를 확인해 주세요.'
+        )}
       </p>
       <p className="font-mono text-xs text-muted">{A11Y_URL}</p>
       <button type="button" onClick={onRetry} className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary hover:brightness-125">
