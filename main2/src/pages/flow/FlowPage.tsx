@@ -6,6 +6,7 @@
 //  - 노드를 누르면 오른쪽에 상세: 누가 누구에게 · 상태 · 날짜 흐름 · 보내는 쪽/받는 쪽 · 데드라인 · 마지막 기록 · 링크 · 버튼
 //  - 아래: 날짜 줄 (날짜별 넘겨주기 수 · 오늘)
 // 단계(이름 · 기간 · 진행률)는 아직 서버에 없어 flowData.ts 의 예시 값, 노드는 requestStore 의 진짜 카드예요.
+import { useMyRole } from '@/data/projectStore'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BackLink } from '@/layout/back'
@@ -26,7 +27,6 @@ import {
   useRequests,
   type HandoffCard,
 } from '@/data/requestStore'
-import { useSession } from '@/data/sessionStore'
 import { Page } from '@/layout/Page'
 import { GhostButton, Mono, PrimaryButton, Segmented } from '@/ui'
 import { useToast } from '@/ui/toast'
@@ -80,7 +80,7 @@ const matchesState = (c: HandoffCard, f: StateFilter) =>
 export function FlowPage() {
   const plan = usePlan()
   const cards = useRequests()
-  const me = useSession()?.user.role ?? 'front'
+  const me = useMyRole() ?? 'front'
   const [view, setView] = useState<View>('node')
   const [role, setRole] = useState<RoleFilter>('all')
   // 칸마다 하나만: 다른 칩을 누르면 이전 선택이 풀리고, 같은 칩을 다시 누르면 꺼져요

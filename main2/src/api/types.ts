@@ -100,6 +100,8 @@ export interface ProjectRole {
   people: number
   /** 기본 역할이면 design · front · back */
   role?: 'design' | 'front' | 'back'
+  /** 서버의 역할 번호 (초대 roleIds 에 넣는 값). 직접 추가한 역할은 id 가 프론트 id('r1abc')라 이걸로 초대해요 */
+  serverId?: number
 }
 
 export interface ProjectMember {

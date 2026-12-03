@@ -15,6 +15,7 @@
 //   · 새 프로젝트: 시작하기 화면(/start) · 진행 중인 프로젝트: 그 프로젝트의 추천 루트(/start/route, 피그마 "시작하기/map")
 //   (data/planStore 의 isStarted)
 // 프로젝트를 바꾸면 그 프로젝트의 첫 화면(메인보드 또는 시작하기)으로, "프로젝트 추가하기"는 새 프로젝트를 만들고 시작하기로
+import { useMyRole } from '@/data/projectStore'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import * as Popover from '@radix-ui/react-popover'
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -238,6 +239,7 @@ const TOOLS: { to: string; label: string; icon: ReactNode; end?: boolean; also?:
 
 export function Sidebar({ collapsed = false, onClose, width, animate = true, onToggleCollapse, ref }: SidebarProps) {
   const { tipProps, tip } = useNavTip(collapsed)
+  const myRole = useMyRole()
   const drawer = !!onClose
   const location = useLocation()
   const toast = useToast()
@@ -469,8 +471,14 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
                 <div className="flex min-w-0 flex-col">
                   <span className="truncate text-[13px] font-semibold text-ink">{user.name}</span>
                   <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
-                    <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: roleInfo(user.role).color }} />
-                    <span className="shrink-0">{roleInfo(user.role).label}</span>
+                    {myRole ? (
+                      <>
+                        <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: roleInfo(myRole).color }} />
+                        <span className="shrink-0">{roleInfo(myRole).label}</span>
+                      </>
+                    ) : (
+                      <span className="shrink-0">역할 없음</span>
+                    )}
                     {user.email && <span className="truncate">· {user.email}</span>}
                   </span>
                 </div>

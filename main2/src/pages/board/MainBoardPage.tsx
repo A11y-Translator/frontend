@@ -26,7 +26,7 @@ import { checkpointHref, legendCards, PIN_HEAD, STEP_TEXT, stepKind, liveRoomCar
 import { roleInfo, useTeamRoles, type TeamRoleId } from '@/data/roles'
 import { InviteDialog } from '@/layout/InviteDialog'
 import { unreadFrom, useDMs } from '@/data/dmStore'
-import { memberRole, useProject } from '@/data/projectStore'
+import { memberRole, useMyRole, useProject } from '@/data/projectStore'
 import { DmButton, ProfilePopover } from '@/layout/people'
 
 /** 카드 모양 (Figma: 흰 바탕 · 테두리 · 둥근 24 · 부드러운 그림자) */
@@ -364,7 +364,8 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
   const [inviting, setInviting] = useState<TeamRoleId | null>(null)
   const plan = usePlan()
   const user = useSession()?.user
-  const me = user ? { name: user.name, role: (user.role as RoleId | undefined) ?? ME.role } : ME
+  const myRole = useMyRole()
+  const me = user ? { name: user.name, role: myRole ?? ME.role } : ME
   const project = useProject().detail
   const team = (project?.members ?? []).map((m) => ({ name: m.name, role: memberRole(m) ?? 'design' }))
   const members = memberStatuses(team, cards, me)
