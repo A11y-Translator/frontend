@@ -15,7 +15,9 @@
 //   · 새 프로젝트: 시작하기 화면(/start) · 진행 중인 프로젝트: 그 프로젝트의 추천 루트(/start/route, 피그마 "시작하기/map")
 //   (data/planStore 의 isStarted)
 // 프로젝트를 바꾸면 그 프로젝트의 첫 화면(메인보드 또는 시작하기)으로, "프로젝트 추가하기"는 새 프로젝트를 만들고 시작하기로
-import { useMyRole } from '@/data/projectStore'
+import { myMember, useMyRole, useProject } from '@/data/projectStore'
+import { isMock } from '@/api/config'
+import { MemberRoleDialog } from './MemberRoleDialog'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import * as Popover from '@radix-ui/react-popover'
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -250,6 +252,10 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
   const [addingProject, setAddingProject] = useState(false)
   // 내 메뉴: 전체 할 일 수 · 안 읽은 메시지 · GitHub (선택)
   const [editingGithub, setEditingGithub] = useState(false)
+  // 내 역할 바꾸기 (서버 모드 · MemberRoleDialog)
+  const [editingRole, setEditingRole] = useState(false)
+  const projectDetail = useProject().detail
+  const meMember = isMock ? undefined : myMember(projectDetail)
   const myGithub = useMyGithub()
   const unreadDMs = useUnreadDMs()
   const myOpenTasks = useMyOpenTaskCount()
@@ -484,6 +490,11 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
                 </div>
               </div>
               <Menu.Separator className="mx-1 my-1.5 h-px bg-line" />
+              {meMember && (
+                <Menu.Item onSelect={() => setEditingRole(true)} className={`${MENU_ITEM} text-ink`}>
+                  {myRole ? '내 역할 바꾸기' : '내 역할 정하기'}
+                </Menu.Item>
+              )}
               <Menu.Item asChild className={`${MENU_ITEM} text-ink`}>
                 <Link to="/me/tasks" onClick={onClose}>
                   전체 할 일
@@ -537,6 +548,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
       )}
       <NewProjectDialog open={addingProject} onOpenChange={setAddingProject} onCreated={onClose} />
       <GithubDialog open={editingGithub} onOpenChange={setEditingGithub} />
+      <MemberRoleDialog member={meMember ?? null} open={editingRole} onOpenChange={setEditingRole} />
       {tip}
     </nav>
   )

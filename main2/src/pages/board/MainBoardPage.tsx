@@ -26,7 +26,10 @@ import { checkpointHref, legendCards, PIN_HEAD, STEP_TEXT, stepKind, liveRoomCar
 import { roleInfo, useTeamRoles, type TeamRoleId } from '@/data/roles'
 import { InviteDialog } from '@/layout/InviteDialog'
 import { unreadFrom, useDMs } from '@/data/dmStore'
-import { memberRole, useMyRole, useProject } from '@/data/projectStore'
+import { canEditRole, memberRole, useMyRole, useProject } from '@/data/projectStore'
+import { MemberRoleDialog } from '@/layout/MemberRoleDialog'
+import { isMock } from '@/api/config'
+import type { ProjectMember } from '@/api/types'
 import { DmButton, ProfilePopover } from '@/layout/people'
 
 /** 카드 모양 (Figma: 흰 바탕 · 테두리 · 둥근 24 · 부드러운 그림자) */
@@ -362,6 +365,7 @@ const MEMBER_STATE: Record<MemberState, { text: (n: number) => string; className
 function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
   // 빈 자리 · 초대하기 → 초대 링크 만들기 (InviteDialog · 서버 POST /projects/:id/invitations)
   const [inviting, setInviting] = useState<TeamRoleId | null>(null)
+  const [editing, setEditing] = useState<ProjectMember | null>(null)
   const plan = usePlan()
   const user = useSession()?.user
   const myRole = useMyRole()
@@ -394,6 +398,9 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
           const st = MEMBER_STATE[m.state]
           const n = m.state === 'blocked' ? m.blocked.length : m.toConfirm.length
           const role = roleInfo(m.role)
+          // 서버 모드: 리더는 누구 역할이든, 나는 내 역할을 바꿀 수 있어요 (MemberRoleDialog)
+          const pm = project?.members.find((x) => x.name === m.name) ?? null
+          const editable = !isMock && !!pm && canEditRole(pm, project)
           return (
             <li key={m.name}>
               {/* 아바타·이름 = 프로필 창 · 가운데 = 그 사람이 볼 일로 · 오른쪽 = 메시지 */}
@@ -408,9 +415,21 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
                       {m.name}
                     </ProfilePopover>
                     {m.me && <span className="shrink-0 rounded-md bg-primary px-1.5 text-[10px] font-semibold text-white">나</span>}
-                    <span className="shrink-0 rounded-md px-1.5 text-[11px] font-medium" style={{ color: role.color, background: role.bg }}>
-                      {role.label}
-                    </span>
+                    {editable ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(pm)}
+                        aria-label={`${m.name} 역할 ${role.label} · 바꾸기`}
+                        className="shrink-0 rounded-md px-1.5 text-[11px] font-medium hover:ring-1 hover:ring-current"
+                        style={{ color: role.color, background: role.bg }}
+                      >
+                        {pm && !memberRole(pm) ? '역할 정하기' : role.label} <span aria-hidden>▾</span>
+                      </button>
+                    ) : (
+                      <span className="shrink-0 rounded-md px-1.5 text-[11px] font-medium" style={{ color: role.color, background: role.bg }}>
+                        {role.label}
+                      </span>
+                    )}
                   </span>
                   <Link to={m.path} className="flex w-fit items-center gap-1.5 rounded text-xs text-muted hover:text-ink hover:underline">
                     맡은 일 {m.doing.length} · 확인할 일 {m.toConfirm.length}
@@ -437,6 +456,7 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
           </li>
         ))}
       </ul>
+      <MemberRoleDialog member={editing} open={!!editing} onOpenChange={(o) => !o && setEditing(null)} />
       {inviting && <InviteDialog role={inviting} open onOpenChange={(o) => !o && setInviting(null)} />}
     </section>
   )

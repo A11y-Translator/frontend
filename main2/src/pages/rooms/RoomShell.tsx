@@ -35,7 +35,8 @@
 //             leading?: ReactNode(입력칸 앞 칩) · inputRef?: Ref<HTMLInputElement> · disabled?: boolean
 // useRoomFeed(initial, room) → { items, send(text, note?, to?), append(item, announce?), announce(text), live }   (./useRoomFeed)
 //   · 보낸 메시지는 저장소(@/data/roomStore)에, 요청 · 넘겨주기 · 수정 요청 · 확인 · 막힘 줄은 카드 기록(./roomEvents)에서 와요.
-import { useMyRole } from "@/data/projectStore";
+import { myMember, useMyRole, useProject } from "@/data/projectStore";
+import { MemberRoleDialog } from "@/layout/MemberRoleDialog";
 import {
   useEffect,
   useRef,
@@ -400,6 +401,29 @@ export function useRequestHref(room: TeamRoleId) {
 }
 
 /** 입력칸 자리에 놓는 안내 줄 — 이 방 역할에게 요청 보내기 (요청하기 모달은 지금 방 위에 열려요) */
+/** 이 원정대에서 맡은 역할이 없을 때 — 여기서 바로 내 역할을 정해요 (MemberRoleDialog) */
+function NoRoleBar() {
+  const [open, setOpen] = useState(false);
+  const meMember = myMember(useProject().detail);
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line bg-fill py-2.5 pr-2.5 pl-3">
+      <p className="min-w-0 text-[13px] leading-normal text-muted">
+        이 원정대에서 아직 맡은 역할이 없어서 역할 방에서는 대화할 수 없어요.
+      </p>
+      {meMember && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="shrink-0 rounded-[15px] bg-primary px-3.5 py-[7px] text-[13px] leading-normal font-semibold whitespace-nowrap text-on-primary transition hover:brightness-105"
+        >
+          내 역할 정하기
+        </button>
+      )}
+      <MemberRoleDialog member={meMember ?? null} open={open} onOpenChange={setOpen} />
+    </div>
+  );
+}
+
 function ReadOnlyBar({
   room,
   me,
@@ -407,13 +431,7 @@ function ReadOnlyBar({
   room: TeamRoleId;
   me: TeamRoleId | null;
 }) {
-  if (!me)
-    return (
-      <p className="shrink-0 rounded-xl border border-line bg-fill px-3 py-2.5 text-[13px] leading-normal text-muted">
-        이 원정대에서 아직 맡은 역할이 없어서 역할 방에서는 대화할 수 없어요.
-        전체 원정대 방에서 이야기하거나, 리더에게 역할을 받아 주세요.
-      </p>
-    );
+  if (!me) return <NoRoleBar />;
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line bg-fill py-2.5 pr-2.5 pl-3">
       <p className="flex min-w-0 items-center gap-2 text-[13px] leading-normal text-muted">

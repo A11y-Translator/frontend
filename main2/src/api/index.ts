@@ -23,6 +23,7 @@ import type {
   InvitationPreview,
   InviteInput,
   ProjectDetail,
+  ProjectMember,
   ProjectRole,
   ProjectSummary,
   RegisterInput,
@@ -61,6 +62,8 @@ export interface Api {
     create(input: CreateProjectInput): Promise<ProjectDetail>
     invite(projectId: string, input: InviteInput): Promise<Invitation>
     revokeInvitation(projectId: string, invitationId: string): Promise<Invitation>
+    /** 원정대원 역할 통째로 바꾸기 (리더는 누구든 · 원정대원은 자기 것만). roles = 역할 id ('design' · 'r1abc' · 서버 id) */
+    setMemberRoles(projectId: string, memberId: string, roles: string[]): Promise<ProjectMember>
   }
   invitations: {
     /** 로그인 전에도 됨 */
@@ -161,6 +164,11 @@ const mockApi: Api = {
     create: (input) => ok({ ...mockProjectDetail(currentSpace()), name: input.name }),
     invite: (projectId, input) => ok(mockInvitation(projectId, input)),
     revokeInvitation: (projectId) => ok({ ...mockInvitation(projectId, {}), status: 'revoked' }),
+    setMemberRoles: (projectId, memberId, roles) => {
+      const m = mockProjectDetail(projectId).members.find((x) => x.id === memberId)
+      if (!m) return Promise.reject(new Error('원정대원을 찾을 수 없어요'))
+      return ok({ ...m, roles: MOCK_ROLES.filter((r) => roles.includes(r.id) || (r.role !== undefined && roles.includes(r.role))) })
+    },
   },
   invitations: {
     preview: (token) =>
@@ -239,6 +247,8 @@ const httpApi: Api = {
     invite: (projectId, input) => http.post<Invitation>(`/projects/${encodeURIComponent(projectId)}/invitations`, input), // POST /projects/:id/invitations
     revokeInvitation: (projectId, invitationId) =>
       http.post<Invitation>(`/projects/${encodeURIComponent(projectId)}/invitations/${encodeURIComponent(invitationId)}/revoke`), // POST …/revoke
+    setMemberRoles: (projectId, memberId, roles) =>
+      http.put<ProjectMember>(`/projects/${encodeURIComponent(projectId)}/members/${encodeURIComponent(memberId)}/roles`, { roles }), // PUT …/members/:id/roles
   },
   invitations: {
     preview: (token) => http.get<InvitationPreview>(`/invitations/${encodeURIComponent(token)}`), // GET /invitations/:token

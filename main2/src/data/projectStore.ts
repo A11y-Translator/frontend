@@ -15,7 +15,7 @@ import type {
   ProjectSummary,
 } from "@/api/types";
 import type { TeamRoleId } from "./roles";
-import { getSession, setServerProjects, useSession } from "./sessionStore";
+import { getSession, hydrateSession, setServerProjects, useSession } from "./sessionStore";
 
 interface State {
   /** 내 원정대 목록 (http 모드에서 사이드바 "현재 원정" 목록) */
@@ -111,6 +111,29 @@ export function useMyRole(): TeamRoleId | null | undefined {
   const m = myMember(detail);
   if (!m) return user?.role;
   return memberRole(m) ?? null;
+}
+
+/** 원정대원 역할 바꾸기 (리더는 누구든 · 원정대원은 자기 것만 — 서버가 막아요).
+ *  role = 이 원정대의 역할 id (기본 역할은 'design' 같은 키, 추가한 역할은 그 id). 내 역할을 바꾸면 로그인 정보의 역할도 새로 받아요 */
+export async function setMemberRole(memberId: string, role: TeamRoleId) {
+  const project = state.detail;
+  if (!project) throw new Error("원정대 정보를 아직 못 불러왔어요");
+  const updated = await api.projects.setMemberRoles(project.id, memberId, [role]);
+  if (state.detail?.id === project.id)
+    set({
+      detail: {
+        ...state.detail,
+        members: state.detail.members.map((m) => (m.id === updated.id ? updated : m)),
+      },
+    });
+  if (!isMock && updated.userId === getSession()?.user.id) void hydrateSession();
+  return updated;
+}
+
+/** 이 원정대원의 역할을 내가 바꿀 수 있나 — 리더면 누구든, 아니면 나만 */
+export function canEditRole(member: ProjectMember, detail = state.detail) {
+  if (!detail) return false;
+  return detail.isLeader === true || member.userId === getSession()?.user.id;
 }
 
 /** 초대 링크 만들기 (리더만 — 서버가 아니면 403). 대기 중인 초대 목록에도 넣어요 */
