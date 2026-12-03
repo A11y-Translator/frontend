@@ -120,14 +120,18 @@ function SpaceHoverMenu({ children, onAddProject }: { children: ReactNode; /** �
   }
   useEffect(() => () => window.clearTimeout(closeTimer.current), [])
 
+  // 깃발에서 고르면: 출발한 원정 → 원정 진행(3D 진행도, /start/route) · 새 원정 → 시작하기
   const choose = (id: string) => {
     setOpen(false)
-    if (id === workspace.current.id) return
+    if (id === workspace.current.id) {
+      navigate(isStarted() ? '/start/route' : '/start')
+      return
+    }
     if (!selectWorkspace(id)) {
       toast('서버에서는 아직 원정을 바꿀 수 없어요 · 가장 최근에 들어간 원정이 열려요')
       return
     }
-    navigate(projectHome())
+    navigate(isStarted() ? '/start/route' : '/start')
     toast(`원정을 바꿨어요 · ${workspace.list.find((w) => w.id === id)?.name ?? ''}`)
   }
 

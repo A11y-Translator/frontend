@@ -133,3 +133,6 @@ export function dmWhen(ts: number, now = Date.now()) {
   const d = new Date(ts)
   return `${d.getMonth() + 1}/${d.getDate()}`
 }
+
+/** 서버 모드 안내 — 백엔드에 개인 메시지 API 가 없어 이 브라우저에만 저장돼요 (상대에게 전달 안 됨) */
+export const DM_LOCAL_NOTE = isMock ? '' : '임시 기능 · 이 브라우저에만 저장돼요. 아직 상대에게 전달되지 않아요.'

@@ -71,7 +71,7 @@ export function previousPage(): string | null {
 export function pageName(path: string): string {
   const p = path.split(/[?#]/)[0].replace(/\/$/, '') || '/'
   const names: [RegExp, string][] = [
-    [/^\/start\/route$/, '추천 루트'],
+    [/^\/start\/route$/, '원정 진행'],
     [/^\/start$/, '시작하기'],
     [/^\/board$/, '메인보드'],
     [/^\/flow$/, '흐름 전체 보기'],

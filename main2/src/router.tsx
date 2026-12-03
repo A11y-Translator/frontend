@@ -8,7 +8,7 @@ import { AppLayout } from '@/layout/AppLayout'
 import { LoginPage } from '@/pages/start/LoginPage'
 import { InvitePage } from '@/pages/start/InvitePage'
 import { StartPage } from '@/pages/start/StartPage'
-import { RouteMapPage } from '@/pages/start/RouteMapPage'
+import { RouteOrExpedition } from '@/pages/start/RouteOrExpedition'
 import { MainBoardPage } from '@/pages/board/MainBoardPage'
 import { RouteDetailPage } from '@/pages/board/RouteDetailPage'
 import { MessagesPage } from '@/pages/me/MessagesPage'
@@ -89,7 +89,7 @@ export const router = createBrowserRouter([
           </NewProjectOnly>
         ),
       }, // 시작하기/default — 새 프로젝트에서만
-      { path: '/start/route', element: <RouteMapPage /> }, // 시작하기/map (추천 루트 · 3D 산)
+      { path: '/start/route', element: <RouteOrExpedition /> }, // 시작하기/map (추천 루트 · 3D 산) — 출발한 원정이면 원정 진행(3D 진행도)
       { path: '/board', element: <MainBoardPage /> }, // 01 메인 (+ Sheet · 2구간 할 일 추천)
       { path: '/flow', element: <FlowPage /> }, // 01-2 흐름 · 노드 보기 (흐름 전체 보기)
       { path: '/route', element: <RouteDetailPage /> }, // (예전 01-2) 원정대 흐름 · 산길 보기

@@ -14,7 +14,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ME, type RoleId } from '@/data/mock'
 import { checkpointRanges, deadlineChip, deadlineText, usePlan } from '@/data/planStore'
-import { blockedDays, dueShort, dueState, isMyWork, isOpen, routeText, sortByUrgency, statusText, useRequests, type HandoffCard } from '@/data/requestStore'
+import { blockedDays, dueShort, dueState, isMyWork, isOpen, routeText, sortByUrgency, statusText, useRequests } from '@/data/requestStore'
 import { useRoomMessages } from '@/data/roomStore'
 import { useSession, useWorkspace } from '@/data/sessionStore'
 import { Page } from '@/layout/Page'
@@ -22,7 +22,7 @@ import { Avatar } from '@/ui'
 import { useSoon } from '@/ui/toast'
 import iconFlag from '@/assets/icon-flag.svg'
 import pinFoot from '@/assets/pin-foot.svg'
-import { checkpointHref, legendCards, liveRoomCard, memberStatuses, type LegendFilter, type LiveRoomCard, type MemberState } from './boardLive'
+import { checkpointHref, legendCards, PIN_HEAD, STEP_TEXT, stepKind, liveRoomCard, memberStatuses, type LegendFilter, type LiveRoomCard, type MemberState } from './boardLive'
 import { roleInfo, useTeamRoles, type TeamRoleId } from '@/data/roles'
 import { InviteDialog } from '@/layout/InviteDialog'
 import { unreadFrom, useDMs } from '@/data/dmStore'
@@ -76,28 +76,7 @@ export function MainBoardPage() {
 
 /* ───────── 원정대 흐름 ───────── */
 
-type StepKind = 'blocked' | 'progress' | 'done' | 'later'
-
-/** 체크포인트 상태: 그 구간 카드 중 막힌 게 있으면 막힘 → 안 끝난 게 있으면 진행 중 → 다 끝났으면 완료 → 아직이면 예정 */
-function stepKind(no: number, cards: readonly HandoffCard[]): StepKind {
-  const mine = cards.filter((c) => c.checkpoint === no)
-  const open = mine.filter(isOpen)
-  if (open.some((c) => c.blocked)) return 'blocked'
-  if (open.length > 0) return 'progress'
-  if (mine.length > 0) return 'done'
-  return 'later'
-}
-
 const LEGEND_LIMIT = 3
-
-const STEP_TEXT: Record<StepKind, string> = { blocked: '막힘', progress: '진행 중', done: '완료', later: '예정' }
-// Figma Route / Pin 설명: Head fill — 완료 summit / 막힘 blocked / 지금 text-on-dark / 예정 checkpoint
-const PIN_HEAD: Record<StepKind, string> = {
-  done: 'bg-summit text-ink',
-  blocked: 'bg-blocked text-white',
-  progress: 'border border-summit/20 bg-primary text-summit',
-  later: 'bg-checkpoint text-ink',
-}
 
 /** 산길 위 점들: 왼쪽 아래(출발) → 오른쪽 위(정상), 살짝 물결치며 올라가요. 값은 0~1 비율 */
 function routePoints(n: number) {

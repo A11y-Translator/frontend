@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { SUMMIT } from '@/data/mock'
 import { errorMessage } from '@/api/http'
-import { deadlineText, markStarted, MAX_CHECKPOINTS, recommendRoute, updatePlan, usePlan, type PlanCheckpoint } from '@/data/planStore'
+import { deadlineText, isStarted, markStarted, MAX_CHECKPOINTS, recommendRoute, updatePlan, usePlan, type PlanCheckpoint } from '@/data/planStore'
 import { Page } from '@/layout/Page'
 import { AiChip, GhostButton, GlassPanel, Mono, PageHeader, PrimaryButton } from '@/ui'
 import { useToast } from '@/ui/toast'
@@ -82,7 +82,7 @@ export function RouteMapPage() {
 
   return (
     <Page>
-      <PageHeader title="추천 루트" sub="기획안을 바탕으로 루트를 생성했어요. 루트는 직접 수정도 가능해요." />
+      <PageHeader title={isStarted(plan) ? '루트 수정' : '추천 루트'} sub="기획안을 바탕으로 루트를 생성했어요. 루트는 직접 수정도 가능해요." />
 
       <div className="mt-[clamp(16px,3vh,24px)] grid min-h-0 flex-1 grid-cols-1 items-stretch gap-[19px] @4xl:grid-cols-[minmax(0,1fr)_316px]">
         {/* 프로젝트 루트 (3D 산) — Figma 에서도 이 패널만 어두워요 */}
@@ -209,16 +209,23 @@ export function RouteMapPage() {
                 <GhostButton onClick={() => setEditing(true)} className="bg-surface px-3!">
                   수정하기
                 </GhostButton>
-                <PrimaryButton
-                  onClick={() => {
-                    // 이제 진행 중인 프로젝트 → 다음부터는 메인보드부터, 시작하기는 안 보여요
-                    markStarted()
-                    navigate('/board')
-                  }}
-                  className="px-3!"
-                >
-                  이 루트로 출발하기
-                </PrimaryButton>
+                {isStarted(plan) ? (
+                  // 이미 출발한 원정에서 루트만 고치러 온 경우 → 원정 진행 화면으로
+                  <PrimaryButton onClick={() => navigate('/start/route', { replace: true })} className="px-3!">
+                    진행 화면으로
+                  </PrimaryButton>
+                ) : (
+                  <PrimaryButton
+                    onClick={() => {
+                      // 이제 진행 중인 프로젝트 → 다음부터는 메인보드부터, 시작하기는 안 보여요
+                      markStarted()
+                      navigate('/board')
+                    }}
+                    className="px-3!"
+                  >
+                    이 루트로 출발하기
+                  </PrimaryButton>
+                )}
               </div>
             )}
           </GlassPanel>
