@@ -1,15 +1,18 @@
 // 주소(URL) ↔ 화면 연결표. 피그마 "최종 3 · 다듬음" 의 프레임 이름을 옆에 적어 둡니다.
 import { useState, type ReactNode } from 'react'
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, useSearchParams } from 'react-router-dom'
 import { isMock } from '@/api/config'
 import { isStarted, projectHome, usePlan } from '@/data/planStore'
 import { useSession } from '@/data/sessionStore'
 import { AppLayout } from '@/layout/AppLayout'
 import { LoginPage } from '@/pages/start/LoginPage'
+import { InvitePage } from '@/pages/start/InvitePage'
 import { StartPage } from '@/pages/start/StartPage'
 import { RouteMapPage } from '@/pages/start/RouteMapPage'
 import { MainBoardPage } from '@/pages/board/MainBoardPage'
 import { RouteDetailPage } from '@/pages/board/RouteDetailPage'
+import { MessagesPage } from '@/pages/me/MessagesPage'
+import { MyTasksPage } from '@/pages/me/MyTasksPage'
 import { FlowPage } from '@/pages/flow/FlowPage'
 import { AllRoomPage } from '@/pages/rooms/AllRoomPage'
 import { DesignRoomPage } from '@/pages/rooms/DesignRoomPage'
@@ -40,8 +43,11 @@ function RequireAuth({ children }: { children: ReactNode }) {
 function GuestOnly({ children }: { children: ReactNode }) {
   const session = useSession()
   const [initial] = useState(() => session)
+  const [params] = useSearchParams()
   if (!session || (isMock && session === initial)) return children
-  return <Navigate to={projectHome()} replace />
+  // 초대 링크에서 로그인하러 왔으면 그 초대 화면으로 돌아가요
+  const invite = params.get('invite')
+  return <Navigate to={invite ? `/invite/${encodeURIComponent(invite)}` : projectHome()} replace />
 }
 
 /** 시작하기(기획안 넣기)는 새 프로젝트에서만 — 이미 진행 중인 프로젝트면 그 프로젝트의 추천 루트로 */
@@ -66,6 +72,8 @@ export const router = createBrowserRouter([
     ),
     children: [{ path: '/login', element: <LoginPage /> }], // 시작하기/login
   },
+  // 초대 링크: 로그인 전 · 후 모두 열 수 있어요 (사이드바 없이)
+  { element: <AppLayout bare />, children: [{ path: '/invite/:token', element: <InvitePage /> }] }, // (디자인 없음) 초대 받기
   {
     element: (
       <RequireAuth>
@@ -101,6 +109,8 @@ export const router = createBrowserRouter([
       { path: '/requests/:id', element: <RequestDetailPage /> }, // 10 요청 상세 · 전체 흐름
       { path: '/requests/:id/progress', element: <RequestProgressPage /> }, // 08 진행 · 완료 알리기
       { path: '/requests/:id/review', element: <RequestReviewPage /> }, // 09 확인 · 수정 요청
+      { path: '/me/tasks', element: <MyTasksPage /> }, // (디자인 없음) 내 메뉴 · 참여한 모든 원정의 내 일
+      { path: '/messages', element: <MessagesPage /> }, // (디자인 없음) 내 메뉴 · 개인 메시지
       { path: '/notifications', element: <NotificationsPage /> }, // (디자인 없음) 알림 — 넘겨주기 카드 기록에서 만든 목록
       { path: '/a11y', element: <A11yPage /> }, // (디자인 없음) 전에 만든 A11y Translator(main1)를 끼워 넣어 연결
       { path: '*', element: <ComingSoon title="페이지를 찾을 수 없어요" note="주소를 다시 확인해 주세요." /> },

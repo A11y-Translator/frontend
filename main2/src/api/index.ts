@@ -5,7 +5,8 @@
 //
 // 백엔드 연결 = .env 에 주소를 적고, 아래 `httpApi` 의 주소대로 서버를 만들면 끝. 화면 코드는 고칠 필요가 없어요.
 // (주소 · 요청/응답 모양 표는 main2/README.md, 타입은 ./types.ts)
-import { MOCK_USER, WORKSPACES } from '@/data/mock'
+import { MOCK_USER, ROLE, SPACE_MEMBERS, WORKSPACES } from '@/data/mock'
+import { personInfo } from '@/data/people'
 import { deriveNotifications, NOTIFICATION_READ_KEY, readLocalReadIds } from '@/data/notificationStore'
 import { DEFAULT_PLAN, PLAN_KEY, readLocalPlan } from '@/data/planStore'
 import { readLocalRequests, REQUESTS_KEY, seedRequests } from '@/data/requestStore'
@@ -13,9 +14,18 @@ import { readLocalMessages, ROOM_MESSAGES_KEY } from '@/data/roomStore'
 import { getAuthor } from '@/data/sessionStore'
 import { isMock } from './config'
 import { http } from './http'
-import { spaceKey, writeJSON } from './storage'
+import { currentSpace, spaceKey, writeJSON } from './storage'
 import type {
+  AcceptInvitationResult,
+  CreateProjectInput,
   GoogleLoginInput,
+  Invitation,
+  InvitationPreview,
+  InviteInput,
+  ProjectDetail,
+  ProjectRole,
+  ProjectSummary,
+  RegisterInput,
   HandoffCard,
   LoginInput,
   MarkReadInput,
@@ -35,12 +45,27 @@ import type {
 export interface Api {
   auth: {
     login(input: LoginInput): Promise<Session>
+    /** 회원 가입 → 바로 로그인된 세션 */
+    register(input: RegisterInput): Promise<Session>
     loginWithGoogle(input: GoogleLoginInput): Promise<Session>
     logout(): Promise<void>
     me(): Promise<User>
   }
   workspaces: {
     list(): Promise<Workspace[]>
+  }
+  /** 원정대 · 팀원 · 초대 */
+  projects: {
+    list(): Promise<ProjectSummary[]>
+    get(id: string): Promise<ProjectDetail>
+    create(input: CreateProjectInput): Promise<ProjectDetail>
+    invite(projectId: string, input: InviteInput): Promise<Invitation>
+    revokeInvitation(projectId: string, invitationId: string): Promise<Invitation>
+  }
+  invitations: {
+    /** 로그인 전에도 됨 */
+    preview(token: string): Promise<InvitationPreview>
+    accept(token: string): Promise<AcceptInvitationResult>
   }
   plan: {
     get(): Promise<Plan>
@@ -75,6 +100,45 @@ export interface Api {
 
 /* ───────── mock: 서버 없이 localStorage 로 ───────── */
 
+/** 목업 원정대 = 팀 스페이스 (프론트에서는 스페이스 하나가 원정 하나) */
+const MOCK_ROLES: ProjectRole[] = (['design', 'front', 'back'] as const).map((role, i) => ({ id: String(i + 1), label: ROLE[role].label, people: 2, role }))
+
+function mockProjects(): ProjectSummary[] {
+  const space = currentSpace()
+  return WORKSPACES.map((w) => ({ id: w.id, workspaceId: w.id, name: w.name, deadlineAt: null, scheduleUnit: 'day', status: 'active', roles: MOCK_ROLES, isLeader: true, current: w.id === space }))
+}
+
+function mockProjectDetail(id: string): ProjectDetail {
+  const me = getAuthor()
+  const people = SPACE_MEMBERS[id] ?? [{ name: me.name, role: me.role }]
+  const summary = mockProjects().find((p) => p.id === id) ?? { ...mockProjects()[0], id, name: id }
+  return {
+    ...summary,
+    members: people.map((p, i) => ({
+      id: String(i + 1),
+      userId: `u-${i + 1}`,
+      name: p.name,
+      email: personInfo(p.name).email ?? '',
+      isLeader: p.name === me.name,
+      roles: MOCK_ROLES.filter((r) => r.role === p.role),
+      joinedAt: null,
+    })),
+  }
+}
+
+function mockInvitation(projectId: string, input: InviteInput): Invitation {
+  return {
+    id: `inv-${Date.now().toString(36)}`,
+    token: `mock-${projectId}-${Date.now().toString(36)}`,
+    email: input.email ?? null,
+    status: 'pending',
+    roles: MOCK_ROLES.filter((r) => input.roleIds?.includes(Number(r.id))),
+    invitedBy: { id: 'me', name: getAuthor().name },
+    expiresAt: new Date(Date.now() + 7 * 24 * 3600_000).toISOString(),
+    createdAt: new Date().toISOString(),
+  }
+}
+
 const ok = <T>(value: T) => Promise.resolve(value)
 const mockSession = (user: User): Session => ({ token: `mock-${user.id}`, user })
 
@@ -83,11 +147,28 @@ const mockApi: Api = {
     // 아무 이메일 · 비밀번호나 통과 — 예시 사용자로 들어가고 이메일만 적은 값으로
     login: ({ email }) => ok(mockSession({ ...MOCK_USER, email: email.trim() || MOCK_USER.email })),
     loginWithGoogle: () => ok(mockSession(MOCK_USER)),
+    // 목업: 가입한 이름 · 이메일로 바로 들어가요 (역할은 예시 사용자 것)
+    register: ({ email, name }) => ok(mockSession({ ...MOCK_USER, id: `u-${Date.now().toString(36)}`, email: email.trim(), name: name.trim() || MOCK_USER.name })),
     logout: () => ok(undefined),
     me: () => ok({ ...MOCK_USER, ...getAuthor() }),
   },
   workspaces: {
     list: () => ok(WORKSPACES),
+  },
+  projects: {
+    list: () => ok(mockProjects()),
+    get: (id) => ok(mockProjectDetail(id)),
+    create: (input) => ok({ ...mockProjectDetail(currentSpace()), name: input.name }),
+    invite: (projectId, input) => ok(mockInvitation(projectId, input)),
+    revokeInvitation: (projectId) => ok({ ...mockInvitation(projectId, {}), status: 'revoked' }),
+  },
+  invitations: {
+    preview: (token) =>
+      ok({ project: { id: currentSpace(), name: '예시 원정' }, invitedBy: { name: getAuthor().name }, email: null, status: token.startsWith('mock-') ? 'pending' : 'expired', roles: [], expiresAt: null }),
+    accept: () => {
+      const detail = mockProjectDetail(currentSpace())
+      return ok({ project: detail, member: detail.members[0] })
+    },
   },
   plan: {
     get: () => ok(readLocalPlan()),
@@ -143,12 +224,25 @@ const room = (id: RoomId) => `/rooms/${encodeURIComponent(id)}/messages`
 const httpApi: Api = {
   auth: {
     login: (input) => http.post<Session>('/auth/login', input), // POST /auth/login
+    register: (input) => http.post<Session>('/auth/register', input), // POST /auth/register
     loginWithGoogle: (input) => http.post<Session>('/auth/google', input), // POST /auth/google
     logout: () => http.post<void>('/auth/logout'), // POST /auth/logout
     me: () => http.get<User>('/auth/me'), // GET /auth/me
   },
   workspaces: {
     list: () => http.get<Workspace[]>('/workspaces'), // GET /workspaces
+  },
+  projects: {
+    list: () => http.get<ProjectSummary[]>('/projects'), // GET /projects
+    get: (id) => http.get<ProjectDetail>(`/projects/${encodeURIComponent(id)}`), // GET /projects/:id
+    create: (input) => http.post<ProjectDetail>('/projects', input), // POST /projects
+    invite: (projectId, input) => http.post<Invitation>(`/projects/${encodeURIComponent(projectId)}/invitations`, input), // POST /projects/:id/invitations
+    revokeInvitation: (projectId, invitationId) =>
+      http.post<Invitation>(`/projects/${encodeURIComponent(projectId)}/invitations/${encodeURIComponent(invitationId)}/revoke`), // POST …/revoke
+  },
+  invitations: {
+    preview: (token) => http.get<InvitationPreview>(`/invitations/${encodeURIComponent(token)}`), // GET /invitations/:token
+    accept: (token) => http.post<AcceptInvitationResult>(`/invitations/${encodeURIComponent(token)}/accept`), // POST /invitations/:token/accept
   },
   plan: {
     get: () => http.get<Plan>('/plan'), // GET /plan

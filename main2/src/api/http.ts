@@ -100,3 +100,6 @@ export const http = {
   patch: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, body, options),
   delete: <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, undefined, options),
 }
+
+/** 서버: 아직 원정대가 없어요 (방금 가입했거나 초대를 받기 전) */
+export const isNoProject = (e: unknown) => e instanceof ApiError && e.code === 'no_project'

@@ -17,13 +17,17 @@
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import * as Popover from '@radix-ui/react-popover'
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { ROOMS } from '@/data/mock'
 import { useUnreadCount } from '@/data/notificationStore'
 import { isOpen, useRequests } from '@/data/requestStore'
 import { isStarted, projectHome, usePlan } from '@/data/planStore'
 import { useTeamRoles } from '@/data/roles'
 import { NewProjectDialog } from './NewProjectDialog'
+import { GithubDialog } from './GithubDialog'
+import { useUnreadDMs } from '@/data/dmStore'
+import { githubUrl, useMyGithub } from '@/data/people'
+import { useMyOpenTaskCount } from '@/pages/me/myTasks'
 import { selectWorkspace, signOut, useSession, useWorkspace } from '@/data/sessionStore'
 import { Avatar, Mono } from '@/ui'
 import { useToast } from '@/ui/toast'
@@ -106,7 +110,10 @@ function SpaceHoverMenu({ children, onAddProject }: { children: ReactNode; /** �
   const choose = (id: string) => {
     setOpen(false)
     if (id === workspace.current.id) return
-    selectWorkspace(id)
+    if (!selectWorkspace(id)) {
+      toast('서버에서는 아직 원정을 바꿀 수 없어요 · 가장 최근에 들어간 원정이 열려요')
+      return
+    }
     navigate(projectHome())
     toast(`원정을 바꿨어요 · ${workspace.list.find((w) => w.id === id)?.name ?? ''}`)
   }
@@ -221,6 +228,11 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
   const navigate = useNavigate()
   // 프로젝트 추가하기 → 이름 정하는 창 (NewProjectDialog)
   const [addingProject, setAddingProject] = useState(false)
+  // 내 메뉴: 전체 할 일 수 · 안 읽은 메시지 · GitHub (선택)
+  const [editingGithub, setEditingGithub] = useState(false)
+  const myGithub = useMyGithub()
+  const unreadDMs = useUnreadDMs()
+  const myOpenTasks = useMyOpenTaskCount()
   // 진행 중인 프로젝트면 시작하기는 숨겨요
   const started = isStarted(usePlan())
   // 알림 배지: 안 읽은 알림 수 (로그인 전에는 없음)
@@ -261,7 +273,10 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
                       value={workspace.current.id}
                       onValueChange={(id) => {
                         if (id === workspace.current.id) return
-                        selectWorkspace(id)
+                        if (!selectWorkspace(id)) {
+                          toast('서버에서는 아직 원정을 바꿀 수 없어요 · 가장 최근에 들어간 원정이 열려요')
+                          return
+                        }
                         navigate(projectHome())
                         onClose?.()
                         toast(`원정을 바꿨어요 · ${workspace.list.find((w) => w.id === id)?.name ?? ''}`)
@@ -421,6 +436,42 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
                 </div>
               </div>
               <Menu.Separator className="mx-1 my-1.5 h-px bg-line" />
+              <Menu.Item asChild className={`${MENU_ITEM} text-ink`}>
+                <Link to="/me/tasks" onClick={onClose}>
+                  전체 할 일
+                  <span className="ml-auto font-mono text-[11px] text-muted">{myOpenTasks}</span>
+                </Link>
+              </Menu.Item>
+              <Menu.Item asChild className={`${MENU_ITEM} text-ink`}>
+                <Link to="/messages" onClick={onClose}>
+                  메시지
+                  {unreadDMs > 0 && (
+                    <span className="ml-auto rounded-full bg-danger px-1.5 text-[10px] leading-4 font-bold text-white">
+                      {unreadDMs}
+                      <span className="sr-only">개 안 읽음</span>
+                    </span>
+                  )}
+                </Link>
+              </Menu.Item>
+              {myGithub ? (
+                <>
+                  <Menu.Item asChild className={`${MENU_ITEM} text-ink`}>
+                    <a href={githubUrl(myGithub)} target="_blank" rel="noopener noreferrer">
+                      내 GitHub <span aria-hidden>↗</span>
+                      <span className="ml-auto truncate font-mono text-[11px] text-muted">@{myGithub}</span>
+                      <span className="sr-only">(새 탭)</span>
+                    </a>
+                  </Menu.Item>
+                  <Menu.Item onSelect={() => setEditingGithub(true)} className={`${MENU_ITEM} text-muted`}>
+                    GitHub 바꾸기
+                  </Menu.Item>
+                </>
+              ) : (
+                <Menu.Item onSelect={() => setEditingGithub(true)} className={`${MENU_ITEM} text-ink`}>
+                  GitHub 연결 <span className="text-[11px] text-muted">(선택)</span>
+                </Menu.Item>
+              )}
+              <Menu.Separator className="mx-1 my-1.5 h-px bg-line" />
               <Menu.Item
                 onSelect={() => {
                   // 세션을 지우면 라우터가 로그인 화면으로 보냄 (router.tsx 의 RequireAuth)
@@ -437,6 +488,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
         </Menu.Root>
       )}
       <NewProjectDialog open={addingProject} onOpenChange={setAddingProject} onCreated={onClose} />
+      <GithubDialog open={editingGithub} onOpenChange={setEditingGithub} />
     </nav>
   )
 }

@@ -10,6 +10,7 @@ import { pull, push } from '@/api/sync'
 import type { Attachment } from '@/pages/rooms/roomData'
 import type { RoleId } from './mock'
 import type { TeamRoleId } from './roles'
+import { isNoProject } from '@/api/http'
 
 /** 'all' = 전체 원정대 방 (여기에 쓴 메시지는 세 방 모두에 보임) */
 export type RoomId = 'all' | TeamRoleId
@@ -103,7 +104,8 @@ export function sendRoomMessage(room: RoomId, text: string, author: { name: stri
 export function hydrateRooms() {
   return pull(
     '방 대화 불러오기',
-    () => Promise.all(ROOM_IDS.map((room) => api.rooms.list(room))),
+    // 아직 원정대가 없는 사람(방금 가입 · 초대 수락 전)은 서버가 404 no_project — 빈 방으로 보고 알림은 안 띄워요
+    () => Promise.all(ROOM_IDS.map((room) => api.rooms.list(room).catch((e: unknown) => (isNoProject(e) ? [] : Promise.reject(e))))),
     (lists) => set(lists.flat().sort((a, b) => a.ts - b.ts)),
   )
 }

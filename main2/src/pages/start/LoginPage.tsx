@@ -1,10 +1,11 @@
 // Figma: 00 로그인 · warm (1128:7519) — 사이드바 없이, 왼쪽 둥근 산 사진("Oreum 시작하기") + 오른쪽 종이색 로그인 패널.
 // 로그인은 api.auth 를 거칩니다 (@/data/sessionStore). 목업 모드에서는 아무 이메일 · 비밀번호로나 들어가고,
 // 구글로 로그인하기는 예시 사용자로 들어가요. 로그인되면 라우터(GuestOnly)가 시작하기(/start)로 보냅니다.
+// "회원 가입하기"를 누르면 같은 패널이 가입 모양(이름 칸 추가)으로 바뀌어요 — 서버 POST /auth/register, 가입하면 바로 로그인.
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { errorMessage } from '@/api/http'
-import { signIn, signInWithGoogle } from '@/data/sessionStore'
+import { signIn, signInWithGoogle, signUp } from '@/data/sessionStore'
 import logo from '@/assets/logo-oreum-ink.svg'
 import bgMountain from '@/assets/bg-mountain.jpg'
 import google from '@/assets/google.svg'
@@ -21,11 +22,15 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function LoginPage() {
   const soon = useSoon()
   const id = useId()
+  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  const signup = mode === 'signup'
+  const nameRef = useRef<HTMLInputElement>(null)
+  const [name, setName] = useState('')
   const emailRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({})
+  const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; form?: string }>({})
   const [busy, setBusy] = useState(false)
 
   // 로그인에 성공하면 세션이 생기고, 라우터가 시작하기로 보냄. 실패하면 문구를 보여 줌
@@ -43,14 +48,17 @@ export function LoginPage() {
     e.preventDefault()
     if (busy) return
     const next: typeof errors = {}
+    if (signup && !name.trim()) next.name = '이름을 입력해 주세요.'
     if (!email.trim()) next.email = '이메일을 입력해 주세요.'
     else if (!EMAIL.test(email.trim())) next.email = '이메일 형식이 맞지 않아요. 예: name@example.com'
     if (!password) next.password = '비밀번호를 입력해 주세요.'
+    else if (signup && password.length < 8) next.password = '비밀번호는 8자 이상으로 정해 주세요.'
     setErrors(next)
+    if (next.name) return nameRef.current?.focus()
     // 틀린 첫 칸으로 포커스 (화면낭독기가 오류 문구를 같이 읽어 줌)
     if (next.email) return emailRef.current?.focus()
     if (next.password) return passwordRef.current?.focus()
-    void run(() => signIn(email.trim(), password))
+    void run(() => (signup ? signUp(name.trim(), email.trim(), password) : signIn(email.trim(), password)))
   }
 
   return (
@@ -70,7 +78,7 @@ export function LoginPage() {
 
       {/* 로그인 패널 */}
       <section
-        aria-label="로그인"
+        aria-label={signup ? '회원 가입' : '로그인'}
         className="relative -mt-10 flex flex-1 flex-col items-center justify-center rounded-[28px] bg-canvas px-6 py-10 shadow-[0_-12px_32px_rgb(23_20_18/0.28)] @4xl:mt-0 @4xl:w-[min(528px,44%)] @4xl:flex-none @4xl:rounded-[32px] @4xl:py-12 @4xl:shadow-none"
       >
         <div className="flex w-full max-w-[340px] flex-col items-center @4xl:max-w-[258px]">
@@ -80,6 +88,33 @@ export function LoginPage() {
 
           <form noValidate className="mt-8 flex w-full flex-col items-center gap-6 @4xl:mt-[45px] @4xl:gap-7" onSubmit={submit}>
             <div className="flex w-full flex-col gap-3 @4xl:gap-4">
+              {signup && (
+                <div>
+                  <label>
+                    <span className="sr-only">이름</span>
+                    <input
+                      ref={nameRef}
+                      name="name"
+                      autoComplete="name"
+                      placeholder="이름"
+                      value={name}
+                      maxLength={50}
+                      onChange={(e) => {
+                        setName(e.target.value)
+                        if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }))
+                      }}
+                      aria-invalid={errors.name ? true : undefined}
+                      aria-describedby={errors.name ? `${id}-name` : undefined}
+                      className={`${INPUT} ${errors.name ? 'border-blocked!' : ''}`}
+                    />
+                  </label>
+                  {errors.name && (
+                    <p id={`${id}-name`} className={ERROR}>
+                      {errors.name}
+                    </p>
+                  )}
+                </div>
+              )}
               <div>
                 <label>
                   <span className="sr-only">이메일</span>
@@ -112,8 +147,8 @@ export function LoginPage() {
                     ref={passwordRef}
                     type="password"
                     name="password"
-                    autoComplete="current-password"
-                    placeholder="비밀번호"
+                    autoComplete={signup ? 'new-password' : 'current-password'}
+                    placeholder={signup ? '비밀번호 (8자 이상)' : '비밀번호'}
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value)
@@ -138,7 +173,7 @@ export function LoginPage() {
                 aria-busy={busy || undefined}
                 className="h-12 w-full rounded-2xl bg-primary text-[15px] font-medium tracking-[-0.006em] text-on-primary hover:brightness-125 disabled:opacity-60 @4xl:h-[34px] @4xl:text-xs @4xl:font-normal"
               >
-                {busy ? '로그인하는 중…' : '로그인 하기'}
+                {signup ? (busy ? '가입하는 중…' : '가입하고 시작하기') : busy ? '로그인하는 중…' : '로그인 하기'}
               </button>
               {/* 서버가 알려 준 오류 (비밀번호가 틀림 · 연결 실패 등) */}
               <p role="alert" className={errors.form ? ERROR : 'sr-only'}>
@@ -178,8 +213,15 @@ export function LoginPage() {
               </button>
             </li>
             <li>
-              <button type="button" onClick={soon('회원 가입')} className={TEXT_LINK}>
-                회원 가입하기
+              <button
+                type="button"
+                onClick={() => {
+                  setMode(signup ? 'login' : 'signup')
+                  setErrors({})
+                }}
+                className={TEXT_LINK}
+              >
+                {signup ? '이미 계정이 있어요 · 로그인하기' : '회원 가입하기'}
               </button>
             </li>
           </ul>

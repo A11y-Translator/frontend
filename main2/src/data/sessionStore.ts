@@ -5,6 +5,7 @@ import { api } from '@/api'
 import { setAuthToken, setUnauthorizedHandler } from '@/api/http'
 import { notifySpaceChange, readJSON, removeKey, writeJSON } from '@/api/storage'
 import { pull } from '@/api/sync'
+import { isMock } from '@/api/config'
 import { ME, WORKSPACES, type RoleId } from './mock'
 
 /* ───────── 타입 ───────── */
@@ -107,6 +108,11 @@ export async function signIn(email: string, password: string) {
   setSession(await api.auth.login({ email, password }))
 }
 
+/** 회원 가입 → 바로 로그인 (서버 POST /auth/register). 실패하면 ApiError (이미 있는 이메일 · 약한 비밀번호 등) */
+export async function signUp(name: string, email: string, password: string) {
+  setSession(await api.auth.register({ name, email, password }))
+}
+
 /** 구글 로그인. 목업에서는 예시 사용자로 바로 들어가요 */
 export async function signInWithGoogle() {
   setSession(await api.auth.loginWithGoogle({}))
@@ -120,13 +126,21 @@ export function signOut() {
 }
 
 /** 보여 줄 팀 스페이스 바꾸기 — 스페이스마다 데이터가 따로예요 (목업: api/storage 의 spaceKey · 서버: 스페이스별 API) */
-export function selectWorkspace(id: string) {
-  if (!state.workspaces.some((w) => w.id === id)) return
-  if (id === state.workspaceId) return
+export function selectWorkspace(id: string): boolean {
+  if (!state.workspaces.some((w) => w.id === id)) return false
+  if (id === state.workspaceId) return true
+  // 서버는 "가장 최근에 들어간 원정대"를 지금 원정대로 봐요 — 고르는 API 가 생기기 전까지는 바꿀 수 없어요
+  if (!isMock) return false
   writeJSON(WORKSPACE_KEY, id)
   set({ workspaceId: id })
   // 스페이스 = 프로젝트: 일정 · 카드 · 방 · 알림 · 접근성 검사를 그 스페이스 것으로 다시 읽어요
   notifySpaceChange()
+  return true
+}
+
+/** http 모드: 원정 목록 = 내 원정대(GET /projects), 지금 원정 = 서버의 current (projectStore 가 불러서 넣어 줘요) */
+export function setServerProjects(list: Workspace[], currentId: string | undefined) {
+  set({ workspaces: list, workspaceId: currentId ?? list[0]?.id ?? state.workspaceId })
 }
 
 /** 이름을 비웠을 때 붙일 이름: "새 프로젝트 1", "새 프로젝트 2" … (이미 있는 번호는 건너뜀) */
@@ -158,8 +172,6 @@ export function hydrateSession() {
     pull('내 정보 불러오기', () => api.auth.me(), (user) => {
       if (state.session) setSession({ ...state.session, user })
     }),
-    pull('팀 스페이스 불러오기', () => api.workspaces.list(), (workspaces) => {
-      if (workspaces.length > 0) set({ workspaces })
-    }),
+    // 원정 목록은 팀 스페이스가 아니라 원정대(/projects)로 채워요 — 프론트에서 "원정" 하나 = 원정대 하나 (projectStore.hydrateProject)
   ])
 }

@@ -82,3 +82,100 @@ export interface ApiErrorBody {
   message: string
   code?: string
 }
+
+/* ───────── 회원 가입 ───────── */
+
+export interface RegisterInput {
+  email: string
+  password: string
+  name: string
+}
+
+/* ───────── 원정대 · 팀원 · 초대 (백엔드 A: /projects · /invitations) ───────── */
+
+/** 원정대의 역할. id = 기본 역할은 서버 id(글자), 시작하기에서 추가한 역할은 프론트가 만든 id('r1abc') */
+export interface ProjectRole {
+  id: string
+  label: string
+  people: number
+  /** 기본 역할이면 design · front · back */
+  role?: 'design' | 'front' | 'back'
+}
+
+export interface ProjectMember {
+  id: string
+  userId: string
+  name: string
+  email: string
+  isLeader: boolean
+  roles: ProjectRole[]
+  joinedAt: string | null
+}
+
+export type InvitationStatus = 'pending' | 'accepted' | 'revoked' | 'expired'
+
+export interface Invitation {
+  id: string
+  token: string
+  email: string | null
+  status: InvitationStatus
+  roles: ProjectRole[]
+  invitedBy: { id: string; name: string }
+  expiresAt: string | null
+  createdAt: string | null
+}
+
+/** GET /projects 한 줄 */
+export interface ProjectSummary {
+  id: string
+  workspaceId: string
+  name: string
+  deadlineAt: string | null
+  scheduleUnit: 'day' | 'hour'
+  status: string
+  roles: ProjectRole[]
+  isLeader?: boolean
+  /** 내가 맡은 역할의 서버 id */
+  myRoles?: string[]
+  /** 서버가 "지금 원정대"로 보는 것 (가장 최근에 들어간 원정대) */
+  current?: boolean
+}
+
+/** GET /projects/:id — 팀원 전체 + (리더에게만) 대기 중인 초대 */
+export interface ProjectDetail extends ProjectSummary {
+  members: ProjectMember[]
+  invitations?: Invitation[]
+}
+
+/** POST /projects */
+export interface CreateProjectInput {
+  name: string
+  /** ISO 날짜시각 */
+  deadlineAt: string
+  scheduleUnit?: 'day' | 'hour'
+  workspaceId?: number
+  roles?: { label: string; people: number; role?: 'design' | 'front' | 'back' }[]
+  myRoles?: string[]
+}
+
+/** POST /projects/:id/invitations — email 이 없으면 링크 초대 */
+export interface InviteInput {
+  email?: string
+  roleIds?: number[]
+}
+
+/** GET /invitations/:token — 로그인 전에도 볼 수 있는 초대 미리보기 */
+export interface InvitationPreview {
+  project: { id: string; name: string }
+  invitedBy: { name: string }
+  email: string | null
+  status: InvitationStatus
+  roles: ProjectRole[]
+  expiresAt: string | null
+}
+
+/** POST /invitations/:token/accept */
+export interface AcceptInvitationResult {
+  project: ProjectSummary
+  member: ProjectMember
+}

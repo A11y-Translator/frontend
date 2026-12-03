@@ -1,9 +1,8 @@
 // 메인보드를 "지금 스페이스(= 프로젝트)" 데이터로 채우는 계산들.
 //  - 방 카드: AI 요약 · 최근 자료 · 마지막 메시지를 그 스페이스의 넘겨주기 카드와 방 대화에서 만들어요
-//  - 팀원: 스페이스 멤버 + 카드에 나오는 사람 → 사람마다 맡은 일 · 확인할 일 · 막힘
+//  - 팀원: 원정대 팀원(projectStore) + 카드에 나오는 사람 → 사람마다 맡은 일 · 확인할 일 · 막힘
 // 스페이스를 바꾸면 각 저장소가 새 값을 읽으니, 여기 결과도 그대로 바뀌어요.
-import { SPACE_MEMBERS } from '@/data/mock'
-import { blockedDays, dueState, isOpen, type HandoffCard } from '@/data/requestStore'
+import { blockedDays, dueShort, dueState, isOpen, parseWhen, sortByUrgency, statusText, urgency, type HandoffCard } from '@/data/requestStore'
 import type { RoomMessage } from '@/data/roomStore'
 import { ROOM_CARDS, type RoomCardData } from './boardData'
 import { roleInfo, type TeamRoleId } from '@/data/roles'
@@ -97,9 +96,10 @@ export interface MemberStatus {
   path: string
 }
 
-export function memberStatuses(space: string, cards: readonly HandoffCard[], me: { name: string; role: TeamRoleId } | null): MemberStatus[] {
+/** members = 원정대 팀원 (projectStore: 서버의 /projects/:id · 목업은 mock.ts 의 SPACE_MEMBERS) */
+export function memberStatuses(members: readonly { name: string; role: TeamRoleId }[], cards: readonly HandoffCard[], me: { name: string; role: TeamRoleId } | null): MemberStatus[] {
   const people = new Map<string, TeamRoleId>()
-  for (const p of SPACE_MEMBERS[space] ?? []) people.set(p.name, p.role)
+  for (const p of members) people.set(p.name, p.role)
   if (me && !people.has(me.name)) people.set(me.name, me.role)
   for (const c of cards) {
     if (!people.has(c.maker)) people.set(c.maker, c.fromRole)
@@ -117,3 +117,44 @@ export function memberStatuses(space: string, cards: readonly HandoffCard[], me:
     })
     .sort((a, b) => Number(b.me) - Number(a.me) || order(a.role) - order(b.role) || a.name.localeCompare(b.name, 'ko'))
 }
+
+/* ───────── 상태별 거르기 (원정대 흐름 범례 · 내 일 · 전체 할 일) ───────── */
+
+/** 마지막으로 손댄 때(ms) — 기록의 ts, 없으면 '11/18 09:40' 글자에서 */
+export function updatedAt(c: HandoffCard) {
+  const last = c.history[c.history.length - 1]
+  if (!last) return 0
+  return last.ts ?? parseWhen(last.at)?.date.getTime() ?? 0
+}
+export const byRecent = (a: HandoffCard, b: HandoffCard) => updatedAt(b) - updatedAt(a)
+
+/** 핀을 눌렀을 때 갈 곳: 그 구간의 막힌 일 → 급한 일 → 최근에 끝낸 일. 일이 없으면 루트 상세 */
+export function checkpointHref(no: number, cards: readonly HandoffCard[]) {
+  const mine = cards.filter((c) => c.checkpoint === no)
+  const pick = sortByUrgency(mine)[0] ?? [...mine].sort(byRecent)[0]
+  return pick ? `/requests/${pick.id}` : '/route'
+}
+
+export type LegendFilter = 'progress' | 'done' | 'blocked'
+/** 범례로 고른 상태의 일: 진행 중 = 급한 순 → 최근 순 · 완료 = 최근 순 · 막힘 = 급한 순(오래 막힌 것부터) */
+export function legendCards(f: LegendFilter, cards: readonly HandoffCard[]) {
+  if (f === 'blocked') return sortByUrgency(cards.filter((c) => c.blocked))
+  if (f === 'done') return cards.filter((c) => !isOpen(c)).sort(byRecent)
+  return cards.filter((c) => isOpen(c) && !c.blocked).sort((a, b) => urgency(a) - urgency(b) || byRecent(a, b))
+}
+
+
+/** 상태 이름 (범례 · 거르기 칩) */
+export const LEGEND_TEXT: Record<LegendFilter, string> = { progress: '진행 중', done: '완료', blocked: '막힘' }
+
+/** 일 한 줄의 점 색 · 오른쪽 글자: 완료 → 막힘 → 마감 임박 → 그 밖 상태 */
+export function cardTone(r: HandoffCard): { tone: 'done' | 'blocked' | 'due' | 'progress'; right: string } {
+  if (!isOpen(r)) return { tone: 'done', right: statusText(r) }
+  if (r.blocked) return { tone: 'blocked', right: `${blockedDays(r)}일째 막힘` }
+  const due = dueState(r)
+  if (due === 'today') return { tone: 'due', right: `오늘 ${dueShort(r.due).replace(/^오늘\s*/, '')}` }
+  if (due === 'overdue') return { tone: 'due', right: statusText(r) }
+  return { tone: 'progress', right: statusText(r) }
+}
+export const TONE_DOT = { done: 'bg-summit', blocked: 'bg-danger', due: 'bg-due', progress: 'bg-primary' } as const
+export const TONE_TEXT = { done: 'text-muted', blocked: 'text-danger', due: 'text-due', progress: 'text-muted' } as const

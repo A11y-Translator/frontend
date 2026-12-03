@@ -117,7 +117,12 @@ src/
 | 구글 로그인 | 예시 사용자로 바로 로그인 | `POST /auth/google` | `GoogleLoginInput { credential? }` → `Session` | `api.auth.loginWithGoogle` ← `sessionStore.signInWithGoogle` |
 | 로그아웃 | 세션 지움 | `POST /auth/logout` | – → 204 | `api.auth.logout` ← `sessionStore.signOut` |
 | 내 정보 | 저장된 세션 | `GET /auth/me` | – → `User { id, name, email, role }` | `api.auth.me` ← `sessionStore.hydrateSession` |
-| 팀 스페이스 목록 | 예시 3개 (`data/mock.ts`) | `GET /workspaces` | – → `Workspace[] { id, name }` | `api.workspaces.list` ← `sessionStore.hydrateSession` |
+| 원정 목록 (사이드바 "현재 원정") | 예시 3개 (`data/mock.ts`) | `GET /projects` | – → `ProjectSummary[]` (`current: true` = 서버가 보는 지금 원정대) | `api.projects.list` ← `projectStore.hydrateProject` → `sessionStore.setServerProjects` |
+| 회원 가입 | 적은 이름 · 이메일로 바로 로그인 | `POST /auth/register` | `RegisterInput { email, password, name }` → `Session` | `api.auth.register` ← `sessionStore.signUp` ← 로그인 화면 "회원 가입하기" |
+| 팀원 · 대기 중인 초대 | `SPACE_MEMBERS` | `GET /projects/:id` | – → `ProjectDetail { members, invitations? }` | `api.projects.get` ← `projectStore.hydrateProject` (메인보드 팀원 · 프로필 이메일) |
+| 새 원정 시작 | 스페이스를 하나 더 만듦 | `POST /projects` | `CreateProjectInput { name, deadlineAt }` → `ProjectDetail` | `api.projects.create` ← `NewProjectDialog` (만든 뒤 모두 다시 불러옴) |
+| 초대 링크 만들기 · 취소 | 가짜 토큰 | `POST /projects/:id/invitations` · `…/:invId/revoke` | `InviteInput { email?, roleIds? }` → `Invitation` | `api.projects.invite` ← 팀원 "빈 자리 · 초대하기" (`InviteDialog`) |
+| 초대 받기 | 예시 초대 | `GET /invitations/:token` · `POST /invitations/:token/accept` | – → `InvitationPreview` / `{ project, member }` | `api.invitations.*` ← `/invite/:token` (`InvitePage`) |
 | 일정 불러오기 | localStorage | `GET /plan` | – → `Plan { unit, date, time, roles, checkpoints, generatedFrom? }` | `api.plan.get` ← `planStore.hydratePlan` |
 | 일정 저장 | localStorage | `PUT /plan` | `Plan` → `Plan` | `api.plan.save` ← `planStore.updatePlan` (0.5초 모아서 보냄) |
 | 기획안 파일 올리기 | 올리지 않고 이름 · 크기만 | `POST /files/plan` (multipart, 칸 이름 `file`) | 파일 → `PlanFile { id, name, size, type, pages, url? }` | `api.files.uploadPlan` ← `StartPage` "루트 생성하기" |
@@ -132,6 +137,9 @@ src/
 | 알림 읽음 표시 | localStorage | `POST /notifications/read` | `MarkReadInput { ids }` → 204 | `api.notifications.markRead` ← `notificationStore.markRead` |
 
 참고
+
+- **원정 바꾸기**: 서버는 "가장 최근에 들어간 원정대"를 지금 원정대로 봐요(`current_project`). 고르는 API 가 생기기 전까지 http 모드에서는 다른 원정을 고르면 안내만 떠요. 새 원정을 만들거나 초대를 받으면 그게 지금 원정이 돼요.
+- 개인 메시지 · 내 GitHub · 전체 할 일(모든 원정)은 아직 서버 API 가 없어 이 브라우저에만 저장돼요.
 
 - `PATCH /requests/:id` 는 `action`(무슨 일을 했는지)과 `card`(그 결과로 프론트가 계산한 카드)를 함께 보냅니다. 처음에는 `card` 를 그대로 저장하면 되고, 나중에 서버가 `action` 을 직접 검증 · 적용해 돌려줘도 됩니다(돌려준 카드로 화면을 맞춥니다).
 - 알림 목록 자체는 프론트가 카드의 `history` 에서 만들어 보여 줍니다. 서버의 `GET /notifications` 에서는 지금 `read` 만 가져다 씁니다(푸시 알림 등으로 넓힐 자리).

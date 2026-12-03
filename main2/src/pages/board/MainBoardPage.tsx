@@ -4,15 +4,17 @@
 //  - 원정대 흐름: 산길 미니맵(체크포인트 핀 · 정상 깃발 — 핀 색 = 그 구간 상태) + 지금 급한 일 2개 + 범례
 //      · 핀을 누르면 그 구간의 일(막힌 것 → 급한 것 → 최근 끝낸 것) 화면으로. 일이 없는 구간은 루트 상세로
 //      · 범례(진행 중 · 완료 · 막힘)를 누르면 아래 목록이 그 상태의 일 2~3개로 바뀌어요 (한 번 더 누르면 원래대로)
+//      · 제목 자리 "원정대 흐름 | 내 일": 내 일 = 이 원정에서 내가 만들 일 + 내가 확인할 일만으로 같은 산길 · 범례 · 목록
 //  - 방 카드: 방 이름 › · AI 진행 요약 · 최근 자료 · 마지막 메시지 · 보낼 자료 / 받을 자료
 //      · 모두 지금 스페이스(= 프로젝트)의 넘겨주기 카드 · 방 대화로 만들어요 (boardLive.ts) — 스페이스를 바꾸면 같이 바뀜
-//  - 팀원 (피그마에 없음 · 추가): 팀원마다 맡은 일 · 확인할 일 · 막힘. 누르면 그 사람이 볼 카드(없으면 방)로
+//  - 팀원 (피그마에 없음 · 추가): 팀원마다 맡은 일 · 확인할 일 · 막힘. 일 줄을 누르면 그 사람이 볼 카드(없으면 방)로
+//      · 아바타 · 이름을 누르면 작은 프로필 창(역할 · 이메일 · GitHub · 개인 메시지), 오른쪽 "메시지"로 바로 보내기
 //      · 시작하기에서 정한 인원보다 팀원이 적으면 빈 자리 + 초대하기
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ME, type RoleId } from '@/data/mock'
 import { checkpointRanges, deadlineChip, deadlineText, usePlan } from '@/data/planStore'
-import { blockedDays, dueShort, dueState, isOpen, parseWhen, routeText, sortByUrgency, statusText, urgency, useRequests, type HandoffCard } from '@/data/requestStore'
+import { blockedDays, dueShort, dueState, isMyWork, isOpen, routeText, sortByUrgency, statusText, useRequests, type HandoffCard } from '@/data/requestStore'
 import { useRoomMessages } from '@/data/roomStore'
 import { useSession, useWorkspace } from '@/data/sessionStore'
 import { Page } from '@/layout/Page'
@@ -20,8 +22,12 @@ import { Avatar } from '@/ui'
 import { useSoon } from '@/ui/toast'
 import iconFlag from '@/assets/icon-flag.svg'
 import pinFoot from '@/assets/pin-foot.svg'
-import { liveRoomCard, memberStatuses, type LiveRoomCard, type MemberState } from './boardLive'
-import { roleInfo, useTeamRoles } from '@/data/roles'
+import { checkpointHref, legendCards, liveRoomCard, memberStatuses, type LegendFilter, type LiveRoomCard, type MemberState } from './boardLive'
+import { roleInfo, useTeamRoles, type TeamRoleId } from '@/data/roles'
+import { InviteDialog } from '@/layout/InviteDialog'
+import { unreadFrom, useDMs } from '@/data/dmStore'
+import { memberRole, useProject } from '@/data/projectStore'
+import { DmButton, ProfilePopover } from '@/layout/people'
 
 /** 카드 모양 (Figma: 흰 바탕 · 테두리 · 둥근 24 · 부드러운 그림자) */
 const CARD = 'flex min-w-0 flex-col rounded-3xl border border-line bg-surface shadow-[0_20px_22px_rgb(28_26_23/0.1)]'
@@ -62,7 +68,7 @@ export function MainBoardPage() {
         </div>
       )}
 
-      <MembersCard space={space} cards={cards} />
+      <MembersCard cards={cards} />
 
     </Page>
   )
@@ -82,30 +88,7 @@ function stepKind(no: number, cards: readonly HandoffCard[]): StepKind {
   return 'later'
 }
 
-/** 마지막으로 손댄 때(ms) — 기록의 ts, 없으면 '11/18 09:40' 글자에서 */
-function updatedAt(c: HandoffCard) {
-  const last = c.history[c.history.length - 1]
-  if (!last) return 0
-  return last.ts ?? parseWhen(last.at)?.date.getTime() ?? 0
-}
-const byRecent = (a: HandoffCard, b: HandoffCard) => updatedAt(b) - updatedAt(a)
-
-/** 핀을 눌렀을 때 갈 곳: 그 구간의 막힌 일 → 급한 일 → 최근에 끝낸 일. 일이 없으면 루트 상세 */
-function checkpointHref(no: number, cards: readonly HandoffCard[]) {
-  const mine = cards.filter((c) => c.checkpoint === no)
-  const pick = sortByUrgency(mine)[0] ?? [...mine].sort(byRecent)[0]
-  return pick ? `/requests/${pick.id}` : '/route'
-}
-
-type LegendFilter = 'progress' | 'done' | 'blocked'
 const LEGEND_LIMIT = 3
-
-/** 범례로 고른 상태의 일: 진행 중 = 급한 순 → 최근 순 · 완료 = 최근 순 · 막힘 = 급한 순(오래 막힌 것부터) */
-function legendCards(f: LegendFilter, cards: readonly HandoffCard[]) {
-  if (f === 'blocked') return sortByUrgency(cards.filter((c) => c.blocked))
-  if (f === 'done') return cards.filter((c) => !isOpen(c)).sort(byRecent)
-  return cards.filter((c) => isOpen(c) && !c.blocked).sort((a, b) => urgency(a) - urgency(b) || byRecent(a, b))
-}
 
 const STEP_TEXT: Record<StepKind, string> = { blocked: '막힘', progress: '진행 중', done: '완료', later: '예정' }
 // Figma Route / Pin 설명: Head fill — 완료 summit / 막힘 blocked / 지금 text-on-dark / 예정 checkpoint
@@ -141,11 +124,21 @@ function smoothPath(pts: { x: number; y: number }[], w: number, h: number) {
   return d
 }
 
+type FlowScope = 'team' | 'mine'
+const SCOPES: { value: FlowScope; label: string }[] = [
+  { value: 'team', label: '원정대 흐름' },
+  { value: 'mine', label: '내 일' },
+]
+
 function FlowCard() {
   const plan = usePlan()
-  const cards = useRequests()
+  const allCards = useRequests()
+  const myName = useSession()?.user.name ?? ME.name
   const navigate = useNavigate()
   const ranges = checkpointRanges(plan)
+  // 탭: 원정대 전체 흐름 / 이 원정에서 내가 맡은 일만 (같은 산길 · 범례 · 목록을 내 일로)
+  const [scope, setScope] = useState<FlowScope>('team')
+  const cards = scope === 'mine' ? allCards.filter((c) => isMyWork(c, myName)) : allCards
   const [legend, setLegend] = useState<LegendFilter | null>(null)
   // 기본: 기획안 §7-2 정렬(막힘·마감 지남 → 마감 임박 → 확인 대기 → 나머지) 2개 · 범례를 고르면 그 상태 3개까지
   const urgent = legend ? legendCards(legend, cards).slice(0, LEGEND_LIMIT) : sortByUrgency(cards.filter(isOpen)).slice(0, 2)
@@ -158,9 +151,26 @@ function FlowCard() {
   return (
     <section aria-labelledby="board-flow" className={`${CARD} px-[23px] pt-[22px] pb-[18px]`}>
       <div className="flex items-center justify-between gap-2">
-        <h2 id="board-flow" className="text-[17px] leading-[1.35] font-bold tracking-[-0.025em] text-ink">
-          원정대 흐름
+        <h2 id="board-flow" className="sr-only">
+          {scope === 'mine' ? '이 원정에서 내 일' : '원정대 흐름'}
         </h2>
+        <div role="group" aria-label="흐름 보기" className="flex items-baseline gap-3.5">
+          {SCOPES.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              aria-pressed={scope === t.value}
+              onClick={() => {
+                setScope(t.value)
+                setLegend(null)
+              }}
+              className={`rounded text-[17px] leading-[1.35] tracking-[-0.025em] ${scope === t.value ? 'font-bold text-ink' : 'font-semibold text-muted hover:text-ink'}`}
+            >
+              {t.label}
+              {t.value === 'mine' && <span className="ml-1 font-mono text-xs font-medium text-muted">{allCards.filter((c) => isMyWork(c, myName) && isOpen(c)).length}</span>}
+            </button>
+          ))}
+        </div>
         <Link to="/flow" className="rounded text-xs text-muted hover:text-ink">
           흐름 전체 보기 <span aria-hidden>›</span>
         </Link>
@@ -239,7 +249,7 @@ function FlowCard() {
       </ul>
 
       {/* 지금 급한 일 (막힘 → 마감 임박 → 확인 대기) */}
-      <ul aria-label={legend ? `${STEP_TEXT[legend]}인 일` : '지금 확인할 일'} aria-live="polite" className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+      <ul aria-label={`${scope === 'mine' ? '내 일 · ' : ''}${legend ? `${STEP_TEXT[legend]}인 일` : '지금 확인할 일'}`} aria-live="polite" className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
         {urgent.map((r) => {
           const due = dueState(r)
           const tone = !isOpen(r) ? 'done' : r.blocked ? 'blocked' : due === 'today' || due === 'overdue' ? 'due' : 'progress'
@@ -259,7 +269,13 @@ function FlowCard() {
         })}
         {urgent.length === 0 && (
           <li className="px-1 text-xs text-muted">
-            {legend === 'done' ? '아직 확인까지 끝낸 일이 없어요.' : legend ? `${STEP_TEXT[legend]}인 일이 없어요.` : '지금 주고받는 일이 없어요. 모두 확인까지 끝났어요.'}
+            {legend === 'done'
+              ? '아직 확인까지 끝낸 일이 없어요.'
+              : legend
+                ? `${STEP_TEXT[legend]}인 일이 없어요.`
+                : scope === 'mine'
+                  ? '이 원정에서 지금 맡은 일이 없어요.'
+                  : '지금 주고받는 일이 없어요. 모두 확인까지 끝났어요.'}
           </li>
         )}
       </ul>
@@ -364,12 +380,15 @@ const MEMBER_STATE: Record<MemberState, { text: (n: number) => string; className
   free: { text: () => '여유', className: 'bg-fill-2 text-muted' },
 }
 
-function MembersCard({ space, cards }: { space: string; cards: ReturnType<typeof useRequests> }) {
-  const soon = useSoon()
+function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
+  // 빈 자리 · 초대하기 → 초대 링크 만들기 (InviteDialog · 서버 POST /projects/:id/invitations)
+  const [inviting, setInviting] = useState<TeamRoleId | null>(null)
   const plan = usePlan()
   const user = useSession()?.user
   const me = user ? { name: user.name, role: (user.role as RoleId | undefined) ?? ME.role } : ME
-  const members = memberStatuses(space, cards, me)
+  const project = useProject().detail
+  const team = (project?.members ?? []).map((m) => ({ name: m.name, role: memberRole(m) ?? 'design' }))
+  const members = memberStatuses(team, cards, me)
   // 시작하기에서 정한 인원보다 적으면 빈 자리
   const empty = plan.roles.flatMap((r) => {
     // 기본 역할은 그 id, 추가한 역할은 일정의 역할 id
@@ -378,6 +397,8 @@ function MembersCard({ space, cards }: { space: string; cards: ReturnType<typeof
     return missing > 0 ? [{ role, missing }] : []
   })
   const needs = members.filter((m) => m.state === 'blocked' || m.state === 'confirm').length
+  const dms = useDMs()
+  const myName = me.name
 
   return (
     <section aria-labelledby="board-members" className={`${CARD} mt-4 gap-4 px-6 py-[22px]`}>
@@ -395,22 +416,29 @@ function MembersCard({ space, cards }: { space: string; cards: ReturnType<typeof
           const role = roleInfo(m.role)
           return (
             <li key={m.name}>
-              <Link to={m.path} className="flex items-center gap-3 rounded-2xl border border-line bg-canvas px-3.5 py-3 hover:bg-fill-2">
-                <Avatar name={m.name} size={34} />
+              {/* 아바타·이름 = 프로필 창 · 가운데 = 그 사람이 볼 일로 · 오른쪽 = 메시지 */}
+              <div className="flex items-center gap-3 rounded-2xl border border-line bg-canvas px-3.5 py-3">
+                <ProfilePopover name={m.name} role={m.role} className="shrink-0 rounded-full hover:ring-2 hover:ring-summit">
+                  <Avatar name={m.name} size={34} />
+                  <span className="sr-only">{m.name}</span>
+                </ProfilePopover>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-semibold text-ink">{m.name}</span>
+                    <ProfilePopover name={m.name} role={m.role} className="truncate rounded text-sm font-semibold text-ink hover:underline">
+                      {m.name}
+                    </ProfilePopover>
                     {m.me && <span className="shrink-0 rounded-md bg-primary px-1.5 text-[10px] font-semibold text-white">나</span>}
                     <span className="shrink-0 rounded-md px-1.5 text-[11px] font-medium" style={{ color: role.color, background: role.bg }}>
                       {role.label}
                     </span>
                   </span>
-                  <span className="text-xs text-muted">
+                  <Link to={m.path} className="flex w-fit items-center gap-1.5 rounded text-xs text-muted hover:text-ink hover:underline">
                     맡은 일 {m.doing.length} · 확인할 일 {m.toConfirm.length}
-                  </span>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold no-underline ${st.className}`}>{st.text(n)}</span>
+                  </Link>
                 </span>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.className}`}>{st.text(n)}</span>
-              </Link>
+                {!m.me && <DmButton name={m.name} role={m.role} unread={unreadFrom(dms, myName, m.name)} />}
+              </div>
             </li>
           )
         })}
@@ -418,7 +446,7 @@ function MembersCard({ space, cards }: { space: string; cards: ReturnType<typeof
           <li key={`empty-${e.role}`}>
             <button
               type="button"
-              onClick={soon(`${roleInfo(e.role).label} 팀원 초대`)}
+              onClick={() => setInviting(e.role)}
               className="flex h-full w-full items-center gap-3 rounded-2xl border border-dashed border-line px-3.5 py-3 text-left text-sm text-muted hover:bg-fill"
             >
               <span aria-hidden className="flex size-[34px] shrink-0 items-center justify-center rounded-full border border-dashed border-line">
@@ -429,6 +457,7 @@ function MembersCard({ space, cards }: { space: string; cards: ReturnType<typeof
           </li>
         ))}
       </ul>
+      {inviting && <InviteDialog role={inviting} open onOpenChange={(o) => !o && setInviting(null)} />}
     </section>
   )
 }

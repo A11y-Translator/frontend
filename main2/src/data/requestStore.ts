@@ -281,6 +281,16 @@ export function readLocalRequests(): HandoffCard[] {
   return ok ? (list as HandoffCard[]) : seedRequests()
 }
 
+/** 다른 원정(스페이스)의 카드 읽기 — 내 메뉴 "전체 할 일"에서 모든 원정을 모아 볼 때 (목업 모드) */
+export function readRequestsOf(space: string): HandoffCard[] {
+  const list = readJSON(space === 'a11y-team' ? REQUESTS_KEY : `${REQUESTS_KEY}@${space}`)
+  if (list === null) return DEMO_SPACES.has(space) ? seedRequests() : []
+  return Array.isArray(list) ? (list as HandoffCard[]).filter((c) => c && typeof c.id === 'string' && Array.isArray(c.history)) : []
+}
+
+/** 내 일: 내가 만들어 보낼 일 + 나에게 전달돼 내가 확인할 일 */
+export const isMyWork = (c: HandoffCard, me: string) => c.maker === me || (c.requester === me && c.status === 'delivered')
+
 // http 모드에서는 비어 있다가 서버 값이 들어옴 (hydrateRequests)
 let cards: HandoffCard[] = isMock ? readLocalRequests() : []
 const listeners = new Set<() => void>()
