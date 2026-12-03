@@ -8,6 +8,7 @@ import { BackRoomPage } from '@/pages/rooms/BackRoomPage'
 import { TeamRoomPage } from '@/pages/rooms/TeamRoomPage'
 import { DesignRoomPage } from '@/pages/rooms/DesignRoomPage'
 import { FrontRoomPage } from '@/pages/rooms/FrontRoomPage'
+import { useBack } from '@/layout/back'
 import { useToast } from '@/ui/toast'
 import { RequestSendDialog, type SentRequest } from './RequestSendDialog'
 import { requestPath } from './requestData'
@@ -27,16 +28,17 @@ export function RequestSendPage() {
   // 추가한 역할의 방은 같은 틀(TeamRoomPage)
   const Room = on in ROOM_PAGE ? ROOM_PAGE[on as keyof typeof ROOM_PAGE] : null
 
-  // 닫기 · 취소 → 보던 방으로
+  // 닫기 · 취소 → 바로 전 화면으로 (주소로 바로 열었으면 보던 방)
+  const back = useBack(roleInfo(on).path)
   const close = (open: boolean) => {
-    if (!open) navigate(roleInfo(on).path)
+    if (!open) back.go()
   }
 
   // 보낸 뒤 → 카드를 만들고 그 요청 상세로. 요청한 역할(from)이 받는 쪽, 고른 역할이 만들어 보내는 쪽 (기획안 §8-2)
   const sent = (request: SentRequest) => {
     const card = createRequest({ title: request.need, fromRole: request.to, toRole: from, due: request.due, description: request.desc, links: request.links })
     toast(`${roleInfo(request.to).label} 방에 요청을 보냈어요 · ${request.due}까지`)
-    navigate(requestPath(card.id))
+    navigate(requestPath(card.id), { replace: true })
   }
 
   return (

@@ -8,7 +8,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
-import { rememberPage } from './lastPage'
+import { rememberHistory, rememberPage } from './lastPage'
 import { Sidebar } from './Sidebar'
 import { SidebarResizer } from './SidebarResizer'
 import { useSidebar } from './useSidebar'
@@ -24,7 +24,10 @@ export function AppLayout({ bare = false }: Props) {
   const [resizing, setResizing] = useState(false)
   // 바로 전에 보던 화면 기억 (웹 접근성 검사 결과의 "‹ 이전 화면" 버튼 — ./lastPage)
   const location = useLocation()
-  useEffect(() => rememberPage(location.pathname + location.search), [location.pathname, location.search])
+  useEffect(() => {
+    rememberPage(location.pathname + location.search)
+    rememberHistory(location.pathname + location.search)
+  }, [location.pathname, location.search, location.key])
 
   return (
     <div className="relative flex h-dvh overflow-hidden bg-frame">
@@ -34,7 +37,7 @@ export function AppLayout({ bare = false }: Props) {
 
       {!bare && !mobile && (
         <div className={`relative z-10 flex shrink-0 ${resizing ? 'cursor-col-resize select-none' : ''}`}>
-          <Sidebar ref={navRef} collapsed={collapsed} width={collapsed ? undefined : (width ?? undefined)} animate={!resizing} />
+          <Sidebar ref={navRef} collapsed={collapsed} width={collapsed ? undefined : (width ?? undefined)} animate={!resizing} onToggleCollapse={() => setCollapsed(!collapsed)} />
           <SidebarResizer navRef={navRef} collapsed={collapsed} setCollapsed={setCollapsed} setWidth={setWidth} onResizingChange={setResizing} />
         </div>
       )}

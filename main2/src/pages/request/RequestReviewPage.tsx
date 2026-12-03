@@ -35,7 +35,7 @@ export function RequestReviewPage() {
     if (!card) return
     confirmRequest(card.id)
     toast(`확인했어요 · ${card.maker}님에게 알렸어요`)
-    navigate(requestPath(card.id))
+    navigate(requestPath(card.id), { replace: true })
   }
 
   // 수정 요청 → 다시 진행으로 돌림. 이 방 · 보낸 방 · 전체 방 대화에 한 줄 남아요

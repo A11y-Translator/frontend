@@ -2,6 +2,7 @@
 // 내용은 넘겨주기 카드 저장소(@/data/requestStore)에서 오고, 요약 아래 버튼으로 다음 단계로 넘깁니다.
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { BackLink } from '@/layout/back'
 import thumbSummary from '@/assets/request/thumb-result-summary.svg'
 import { usePlan } from '@/data/planStore'
 import {
@@ -65,9 +66,8 @@ export function RequestDetailPage() {
     // 넓으면(@4xl↑) 화면 높이에 맞추고 두 패널만 안에서 스크롤, 좁으면 한 줄로 쌓여 페이지가 스크롤
     <div className={PAGE}>
       <header className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <Link to={back.path} aria-label={`${back.label} 방으로 돌아가기`} className={BACK}>
-          <span aria-hidden>‹</span>
-        </Link>
+        {/* 앱 안에서 왔으면 바로 전 화면(알림 · 메인보드 · 전체 할 일 …)으로, 주소로 바로 열었으면 그 방으로 */}
+        <BackLink fallback={back.path} fallbackName={`${back.label} 방`} className={BACK} />
         <h1 className="-ml-2 text-xl leading-normal font-bold text-ink">{card.title}</h1>
         {/* 기획안 §7-5: 보내는 역할 → 받는 역할 (방의 흐름 · 메인보드와 같은 방향) */}
         <RouteChips from={card.fromRole} to={card.toRole} />
@@ -424,9 +424,7 @@ function RequestNotFound() {
   return (
     <div className={PAGE}>
       <header className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-        <Link to="/rooms/all" aria-label="전체 원정대 방으로 돌아가기" className={BACK}>
-          <span aria-hidden>‹</span>
-        </Link>
+        <BackLink fallback="/rooms/all" fallbackName="전체 원정대 방" className={BACK} />
         <h1 className="-ml-2 text-xl leading-normal font-bold text-ink">요청을 찾을 수 없어요</h1>
       </header>
       <section aria-label="안내" className={`${ROOM_PANEL} mt-5 flex flex-col items-start gap-3 p-6`}>

@@ -8,6 +8,7 @@
 // 단계(이름 · 기간 · 진행률)는 아직 서버에 없어 flowData.ts 의 예시 값, 노드는 requestStore 의 진짜 카드예요.
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { BackLink } from '@/layout/back'
 import { type RoleId } from '@/data/mock'
 import { deadlineChip, usePlan } from '@/data/planStore'
 import {
@@ -121,7 +122,8 @@ export function FlowPage() {
   return (
     <Page>
       {/* 메인 › 흐름 */}
-      <nav aria-label="현재 위치" className="text-xs text-muted">
+      <nav aria-label="현재 위치" className="flex items-center text-xs text-muted">
+        <BackLink fallback="/board" className="-ml-2 mr-1 flex size-7 items-center justify-center rounded-lg text-lg leading-none text-muted hover:bg-fill-2 hover:text-ink" />
         <Link to="/board" className="rounded hover:text-ink">
           메인
         </Link>

@@ -9,6 +9,7 @@ import { DesignRoomPage } from '@/pages/rooms/DesignRoomPage'
 import { FrontRoomPage } from '@/pages/rooms/FrontRoomPage'
 import { TeamRoomPage } from '@/pages/rooms/TeamRoomPage'
 import { REQUEST_ENTRY } from '@/pages/rooms/RoomShell'
+import { useBack } from '@/layout/back'
 import { useToast } from '@/ui/toast'
 import { RequestProgressDialog, type Delivery } from './RequestProgressDialog'
 import { RequestDialog } from './requestParts'
@@ -27,9 +28,10 @@ export function RequestProgressPage() {
   // 추가한 역할의 방은 같은 틀(TeamRoomPage)
   const Room = (ROOM_PAGE as Partial<Record<string, ComponentType>>)[from]
 
-  // 닫기 · 취소 → 요청 상세로 (없는 요청이면 방으로)
+  // 닫기 · 취소 → 바로 전 화면으로 (주소로 바로 열었으면 요청 상세, 없는 요청이면 방)
+  const back = useBack(card ? requestPath(card.id) : ROLE.design.path)
   const close = (open: boolean) => {
-    if (!open) navigate(card ? requestPath(card.id) : ROLE.design.path)
+    if (!open) back.go()
   }
 
   // 전달한 뒤 → 확인 요청을 보냈으면 받는 쪽 화면(09 확인 · 수정 요청), 아니면 요청 상세
@@ -38,7 +40,7 @@ export function RequestProgressPage() {
     const next = deliverRequest(card.id, note)
     const again = next?.history[next.history.length - 1]?.kind === 'redeliver'
     toast(`결과물을 ${again ? '다시 ' : ''}전달했어요${askConfirm ? ` · ${card.requester}님에게 확인 요청을 보냈어요` : ''}`)
-    navigate(askConfirm ? `${requestPath(card.id)}/review` : requestPath(card.id))
+    navigate(askConfirm ? `${requestPath(card.id)}/review` : requestPath(card.id), { replace: true })
   }
 
   // 전달할 수 있는 건 요청됨 · 진행 중인 카드뿐 (기획안 §7-5 보내는 쪽 '전달')

@@ -3,7 +3,8 @@
 //   그 아래: 원정대(방) / 도구 / 맨 아래 나
 // 모양 3가지 (AppLayout · useSidebar 가 정함)
 //  - 펼침: 피그마 그대로 (폭 --sidebar-w, 기본 240px)
-//  - 접힘(collapsed): 얇은 사이드바 (64px). 주 메뉴는 동그란 아이콘만, 방은 점만 — 이름은 화면낭독기 글자 + 툴팁(title)
+//  - 접힘(collapsed): 얇은 사이드바 (64px). 주 메뉴는 동그란 아이콘만, 방은 점만 — 이름은 화면낭독기 글자 + 마우스 · 키보드로 가면 옆에 이름표(./navTip)
+//  - 맨 위 « / » 버튼으로 접고 펼쳐요 (경계를 끌거나, 경계에서 Enter 도 그대로)
 //    ※ 접힌 모양은 피그마에 없어 기존 웹의 "줄이기" 동작을 그대로 가져온 것
 //  - 서랍(drawer): 모바일에서 ☰ 로 여는 메뉴. 펼침과 같고 닫기 버튼 · 메뉴를 고르면 닫힘
 // 숫자: 알림 = 안 읽은 알림 수 · 방 = 아직 안 끝난 넘겨주기 카드 수 (둘 다 저장소에서 계산)
@@ -24,6 +25,7 @@ import { isOpen, useRequests } from '@/data/requestStore'
 import { isStarted, projectHome, usePlan } from '@/data/planStore'
 import { useTeamRoles } from '@/data/roles'
 import { NewProjectDialog } from './NewProjectDialog'
+import { useNavTip } from './navTip'
 import { GithubDialog } from './GithubDialog'
 import { useUnreadDMs } from '@/data/dmStore'
 import { githubUrl, useMyGithub } from '@/data/people'
@@ -47,7 +49,18 @@ interface SidebarProps {
   width?: number
   /** 폭 바뀔 때 부드럽게 (끄는 중에는 끔) */
   animate?: boolean
+  /** 접기 · 펼치기 버튼 (넓은 화면에서만 — 서랍에는 없음) */
+  onToggleCollapse?: () => void
   ref?: Ref<HTMLElement>
+}
+
+/** « 접기 / » 펼치기 화살표 */
+function Chevrons({ dir }: { dir: 'left' | 'right' }) {
+  return (
+    <svg aria-hidden width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      {dir === 'left' ? <path d="M9.5 4.5L5 9l4.5 4.5M14 4.5L9.5 9l4.5 4.5" /> : <path d="M4 4.5L8.5 9 4 13.5M8.5 4.5L13 9l-4.5 4.5" />}
+    </svg>
+  )
 }
 
 // 지금 화면인 메뉴: 왼쪽이 밝은 가로 그라데이션 알약 + 옅은 테두리
@@ -219,7 +232,8 @@ const TOOLS: { to: string; label: string; icon: ReactNode; end?: boolean; also?:
   { to: '/a11y', label: '웹 접근성 검사', icon: <img src={iconA11y} alt="" width={12} height={12} className="shrink-0" /> },
 ]
 
-export function Sidebar({ collapsed = false, onClose, width, animate = true, ref }: SidebarProps) {
+export function Sidebar({ collapsed = false, onClose, width, animate = true, onToggleCollapse, ref }: SidebarProps) {
+  const { tipProps, tip } = useNavTip(collapsed)
   const drawer = !!onClose
   const location = useLocation()
   const toast = useToast()
@@ -254,6 +268,18 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
         collapsed ? 'w-16 items-center px-2' : drawer ? 'w-full px-3' : 'w-(--sidebar-w) px-3'
       }`}
     >
+      {collapsed && onToggleCollapse && (
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          aria-label="메뉴 펼치기"
+          aria-expanded={false}
+          {...tipProps('메뉴 펼치기')}
+          className="flex size-9 shrink-0 items-center justify-center rounded-full text-white/[0.72] hover:bg-white/[0.08] hover:text-white"
+        >
+          <Chevrons dir="right" />
+        </button>
+      )}
       {/* 위쪽 묶음: 팀 스페이스 + 주 메뉴 (둥근 어두운 패널) */}
       <div className={`panel-dark flex w-full flex-col gap-4 rounded-[32px] ${collapsed ? 'items-center px-0.5 py-1' : 'px-2 pt-6 pb-2'}`}>
         {!collapsed && (
@@ -308,6 +334,18 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
             ) : (
               <p className="truncate text-sm font-medium text-white">{workspace.current.name}</p>
             )}
+            {!drawer && onToggleCollapse && (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label="메뉴 접기"
+                aria-expanded
+                title="메뉴 접기"
+                className="-my-2 -mr-1 flex size-9 shrink-0 items-center justify-center rounded-full text-white/[0.72] hover:bg-white/[0.08] hover:text-white"
+              >
+                <Chevrons dir="left" />
+              </button>
+            )}
             {drawer && (
               <button type="button" onClick={onClose} aria-label="메뉴 닫기" className="-my-2 flex size-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-white/[0.06]">
                 <svg aria-hidden width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -328,7 +366,6 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
                 <NavLink
                   to={to}
                   onClick={onClose}
-                  title={collapsed ? (badge > 0 ? `${m.label} ${badge}개` : m.label) : undefined}
                   className={({ isActive }) => mainRowClass(collapsed, isActive)}
                 >
                   {({ isActive }) => (
@@ -350,7 +387,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
             )
             // 접힌 모양 · 로그인 후: 깃발(시작하기)에 프로젝트 고르기를 붙여요
             return (
-              <li key={m.to}>
+              <li key={m.to} {...(collapsed && user && m.to === '/start' ? {} : tipProps(badge > 0 ? `${m.label} · 새 알림 ${badge}개` : m.label))}>
                 {collapsed && user && m.to === '/start' ? <SpaceHoverMenu onAddProject={() => setAddingProject(true)}>{link}</SpaceHoverMenu> : link}
               </li>
             )
@@ -365,8 +402,8 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
           {rooms.map((room) => {
             const count = roomCount(room.id)
             return (
-              <li key={room.id}>
-                <NavLink to={room.path} onClick={onClose} title={collapsed ? `${room.label} · ${count}` : undefined} className={({ isActive }) => rowClass(collapsed, isActive)}>
+              <li key={room.id} {...tipProps(`${room.label} 방 · 진행 중 ${count}`)}>
+                <NavLink to={room.path} onClick={onClose} className={({ isActive }) => rowClass(collapsed, isActive)}>
                   <span className={`flex items-center ${collapsed ? '' : 'gap-2.5'}`}>
                     {room.id === 'all' ? (
                       <img src={dotsAll} alt="" width={16} height={4} className="shrink-0" />
@@ -389,12 +426,11 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
         <SectionLabel collapsed={collapsed}>도구</SectionLabel>
         <ul className={`flex flex-col gap-1 ${collapsed ? 'items-center' : ''}`}>
           {TOOLS.map((t) => (
-            <li key={t.to}>
+            <li key={t.to} {...tipProps(t.label)}>
               <NavLink
                 to={t.to}
                 end={t.end}
                 onClick={onClose}
-                title={collapsed ? t.label : undefined}
                 className={({ isActive }) => rowClass(collapsed, isActive || t.also?.some((p) => location.pathname.startsWith(p)) === true)}
               >
                 <span className={`flex items-center ${collapsed ? '' : 'gap-2.5'}`}>
@@ -413,7 +449,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
       {user && (
         <Menu.Root>
           <Menu.Trigger
-            title={collapsed ? user.name : undefined}
+            {...tipProps(`${user.name} · 내 메뉴`)}
             className={`flex shrink-0 items-center gap-2.5 text-left hover:bg-white/[0.1] ${
               collapsed ? 'size-10 justify-center rounded-full' : 'w-full rounded-3xl border border-white/[0.06] bg-white/[0.06] p-2'
             }`}
@@ -489,6 +525,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, ref
       )}
       <NewProjectDialog open={addingProject} onOpenChange={setAddingProject} onCreated={onClose} />
       <GithubDialog open={editingGithub} onOpenChange={setEditingGithub} />
+      {tip}
     </nav>
   )
 }
