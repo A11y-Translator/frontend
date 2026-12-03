@@ -152,7 +152,11 @@ export function selectWorkspace(id: string): boolean {
 
 /** http 모드: 원정 목록 = 내 원정대(GET /projects), 지금 원정 = 서버의 current (projectStore 가 불러서 넣어 줘요) */
 export function setServerProjects(list: Workspace[], currentId: string | undefined) {
-  set({ workspaces: list, workspaceId: currentId ?? list[0]?.id ?? state.workspaceId })
+  // 이 브라우저에서 지운 원정은 빼고 보여요 (서버에 지우기 API 가 없을 때도 목록에서 사라지게)
+  const hidden = new Set(loadHiddenSpaces())
+  const shown = list.filter((w) => !hidden.has(w.id))
+  const current = currentId && !hidden.has(currentId) ? currentId : shown[0]?.id
+  set({ workspaces: shown, workspaceId: current ?? state.workspaceId })
 }
 
 /** 이름을 비웠을 때 붙일 이름: "새 프로젝트 1", "새 프로젝트 2" … (이미 있는 번호는 건너뜀) */
@@ -176,7 +180,7 @@ export function createWorkspace(name = ''): Workspace {
 
 /** 프로젝트(스페이스) 지우기. 마지막 하나는 못 지워요.
  *  - 목업: 목록에서 빼고 그 스페이스에 저장한 일정 · 카드 · 방 대화 등("키@id")도 지워요
- *  - 서버: DELETE /projects/:id 후 목록을 새로 받아요 (서버에 그 API 가 없으면 ApiError)
+ *  - 서버: DELETE /projects/:id 를 부르고, 실패해도 이 브라우저 목록에서는 빼요 (숨김으로 기억)
  *  지우는 게 지금 프로젝트면 남은 첫 프로젝트로 바꿔요. 결과: 바꾼 프로젝트 (안 바뀌었으면 null) */
 export async function deleteWorkspace(id: string): Promise<Workspace | null> {
   const target = state.workspaces.find((w) => w.id === id)
@@ -187,8 +191,10 @@ export async function deleteWorkspace(id: string): Promise<Workspace | null> {
   const next = wasCurrent ? rest[0] : null
 
   if (!isMock) {
-    await api.projects.remove(id)
-    // 지금 원정대 · 목록은 부른 쪽이 data/hydrate 의 hydrateAll 로 다시 받아요 (서버가 current 를 정해요)
+    // 서버에 지우기를 부탁하되, 서버가 아직 못 지워도(API 없음 등) 이 브라우저에서는 목록에서 빼요
+    await api.projects.remove(id).catch(() => undefined)
+    writeJSON(HIDDEN_SPACES_KEY, [...new Set([...loadHiddenSpaces(), id])])
+    // 지금 원정대 · 목록은 부른 쪽이 data/hydrate 의 hydrateAll 로 다시 받아요
     set({ workspaces: rest, workspaceId: next?.id ?? state.workspaceId })
     return next
   }
