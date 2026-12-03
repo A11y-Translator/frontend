@@ -33,7 +33,9 @@ import { GithubDialog } from './GithubDialog'
 import { useUnreadDMs } from '@/data/dmStore'
 import { githubUrl, useMyGithub } from '@/data/people'
 import { useMyOpenTaskCount } from '@/pages/me/myTasks'
-import { selectWorkspace, signOut, useSession, useWorkspace } from '@/data/sessionStore'
+import { deleteWorkspace, selectWorkspace, signOut, useSession, useWorkspace, type Workspace } from '@/data/sessionStore'
+import { hydrateAll } from '@/data/hydrate'
+import { errorMessage } from '@/api'
 import { Avatar, Mono } from '@/ui'
 import { useToast } from '@/ui/toast'
 import iconDropdown from '@/assets/icon-dropdown.svg'
@@ -103,6 +105,39 @@ const MENU_ITEM =
   'flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium outline-none select-none data-[highlighted]:bg-fill-3'
 const MENU_LABEL = 'px-2.5 pt-1.5 pb-1 text-[11px] font-medium text-muted'
 
+/** 원정(프로젝트 스페이스) 지우기 — 목록의 X. 한 번 묻고 지워요. 지금 원정을 지우면 남은 첫 원정의 첫 화면으로 */
+function useDeleteSpace(after?: () => void) {
+  const toast = useToast()
+  const navigate = useNavigate()
+  const workspace = useWorkspace()
+  return async (w: Workspace) => {
+    if (workspace.list.length <= 1) {
+      toast('마지막 원정은 지울 수 없어요')
+      return
+    }
+    if (!window.confirm(`'${w.name}' 원정을 지울까요? 일정 · 카드 · 방 대화도 같이 지워져요.`)) return
+    try {
+      const next = await deleteWorkspace(w.id)
+      if (!isMock) await hydrateAll()
+      if (next) navigate(projectHome())
+      after?.()
+      toast(`원정을 지웠어요 · ${w.name}`)
+    } catch (e) {
+      toast(`원정을 못 지웠어요 · ${errorMessage(e)}`)
+    }
+  }
+}
+
+function XIcon() {
+  return (
+    <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M3 3l6 6M9 3l-6 6" />
+    </svg>
+  )
+}
+
+const SPACE_X = 'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted outline-none hover:bg-fill-3 hover:text-ink focus-visible:bg-fill-3 focus-visible:text-ink data-[highlighted]:bg-fill-3 data-[highlighted]:text-ink'
+
 /** 접힌 사이드바의 깃발 → 마우스를 올리면 프로젝트(스페이스) 목록이 오른쪽에 떠요. 링크는 그대로 시작하기로 가요 */
 function SpaceHoverMenu({ children, onAddProject }: { children: ReactNode; /** 프로젝트 추가하기 → 이름 정하는 창 */ onAddProject: () => void }) {
   const workspace = useWorkspace()
@@ -122,6 +157,7 @@ function SpaceHoverMenu({ children, onAddProject }: { children: ReactNode; /** �
     closeTimer.current = window.setTimeout(() => setOpen(false), 180)
   }
   useEffect(() => () => window.clearTimeout(closeTimer.current), [])
+  const removeSpace = useDeleteSpace()
 
   // 깃발에서 고르면: 출발한 원정 → 원정 진행(3D 진행도, /start/route) · 새 원정 → 시작하기
   const choose = (id: string) => {
@@ -188,20 +224,24 @@ function SpaceHoverMenu({ children, onAddProject }: { children: ReactNode; /** �
             {workspace.list.map((w) => {
               const current = w.id === workspace.current.id
               return (
-                <button
-                  key={w.id}
-                  type="button"
-                  aria-pressed={current}
-                  onClick={() => choose(w.id)}
-                  className={`${MENU_ITEM} text-ink hover:bg-fill-3 focus-visible:bg-fill-3`}
-                >
-                  <span className="min-w-0 flex-1 truncate text-left">{w.name}</span>
-                  {current && (
-                    <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-summit">
-                      <path d="M2.5 7.5l3 3 6-7" />
-                    </svg>
-                  )}
-                </button>
+                <div key={w.id} className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-pressed={current}
+                    onClick={() => choose(w.id)}
+                    className={`${MENU_ITEM} min-w-0 flex-1 text-ink hover:bg-fill-3 focus-visible:bg-fill-3`}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-left">{w.name}</span>
+                    {current && (
+                      <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-summit">
+                        <path d="M2.5 7.5l3 3 6-7" />
+                      </svg>
+                    )}
+                  </button>
+                  <button type="button" aria-label={`${w.name} 원정 지우기`} title="원정 지우기" onClick={() => void removeSpace(w)} className={SPACE_X}>
+                    <XIcon />
+                  </button>
+                </div>
               )
             })}
             <div aria-hidden className="mx-1 my-1.5 h-px bg-line" />
@@ -248,6 +288,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
   const user = useSession()?.user
   const workspace = useWorkspace()
   const navigate = useNavigate()
+  const removeSpace = useDeleteSpace(onClose)
   // 프로젝트 추가하기 → 이름 정하는 창 (NewProjectDialog)
   const [addingProject, setAddingProject] = useState(false)
   // 내 메뉴: 전체 할 일 수 · 안 읽은 메시지 · GitHub (선택)
@@ -321,14 +362,20 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
                       }}
                     >
                       {workspace.list.map((w) => (
-                        <Menu.RadioItem key={w.id} value={w.id} className={`${MENU_ITEM} text-ink`}>
-                          <span className="min-w-0 flex-1 truncate">{w.name}</span>
-                          <Menu.ItemIndicator className="shrink-0 text-summit">
-                            <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M2.5 7.5l3 3 6-7" />
-                            </svg>
-                          </Menu.ItemIndicator>
-                        </Menu.RadioItem>
+                        // 원정 이름(고르기) 옆 X(지우기) — 둘 다 메뉴 항목이라 방향키로 갈 수 있어요
+                        <div key={w.id} className="flex items-center gap-0.5">
+                          <Menu.RadioItem value={w.id} className={`${MENU_ITEM} min-w-0 flex-1 text-ink`}>
+                            <span className="min-w-0 flex-1 truncate">{w.name}</span>
+                            <Menu.ItemIndicator className="shrink-0 text-summit">
+                              <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M2.5 7.5l3 3 6-7" />
+                              </svg>
+                            </Menu.ItemIndicator>
+                          </Menu.RadioItem>
+                          <Menu.Item aria-label={`${w.name} 원정 지우기`} title="원정 지우기" onSelect={() => void removeSpace(w)} className={SPACE_X}>
+                            <XIcon />
+                          </Menu.Item>
+                        </div>
                       ))}
                     </Menu.RadioGroup>
                     <Menu.Separator className="mx-1 my-1.5 h-px bg-line" />

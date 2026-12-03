@@ -60,6 +60,8 @@ export interface Api {
     list(): Promise<ProjectSummary[]>
     get(id: string): Promise<ProjectDetail>
     create(input: CreateProjectInput): Promise<ProjectDetail>
+    /** 원정대(프로젝트) 지우기 — 리더만 (서버: DELETE /projects/:id) */
+    remove(id: string): Promise<void>
     invite(projectId: string, input: InviteInput): Promise<Invitation>
     revokeInvitation(projectId: string, invitationId: string): Promise<Invitation>
     /** 원정대원 역할 통째로 바꾸기 (리더는 누구든 · 원정대원은 자기 것만). roles = 역할 id ('design' · 'r1abc' · 서버 id) */
@@ -162,6 +164,7 @@ const mockApi: Api = {
     list: () => ok(mockProjects()),
     get: (id) => ok(mockProjectDetail(id)),
     create: (input) => ok({ ...mockProjectDetail(currentSpace()), name: input.name }),
+    remove: () => ok(undefined),
     invite: (projectId, input) => ok(mockInvitation(projectId, input)),
     revokeInvitation: (projectId) => ok({ ...mockInvitation(projectId, {}), status: 'revoked' }),
     setMemberRoles: (projectId, memberId, roles) => {
@@ -244,6 +247,7 @@ const httpApi: Api = {
     list: () => http.get<ProjectSummary[]>('/projects'), // GET /projects
     get: (id) => http.get<ProjectDetail>(`/projects/${encodeURIComponent(id)}`), // GET /projects/:id
     create: (input) => http.post<ProjectDetail>('/projects', input), // POST /projects
+    remove: (id) => http.delete<void>(`/projects/${encodeURIComponent(id)}`), // DELETE /projects/:id
     invite: (projectId, input) => http.post<Invitation>(`/projects/${encodeURIComponent(projectId)}/invitations`, input), // POST /projects/:id/invitations
     revokeInvitation: (projectId, invitationId) =>
       http.post<Invitation>(`/projects/${encodeURIComponent(projectId)}/invitations/${encodeURIComponent(invitationId)}/revoke`), // POST …/revoke

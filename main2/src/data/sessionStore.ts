@@ -38,6 +38,13 @@ const SESSION_KEY = 'oreum:session:v1'
 const WORKSPACE_KEY = 'oreum:workspace:v1'
 /** 목업 모드에서 직접 만든 프로젝트(스페이스) 목록 — 서버가 붙으면 서버가 가져요 */
 const CUSTOM_SPACES_KEY = 'oreum:workspaces:v1'
+/** 목업 모드에서 지운 기본 프로젝트(WORKSPACES) id — 기본 목록은 코드에 있어서 "숨김"으로 기억해요 */
+const HIDDEN_SPACES_KEY = 'oreum:workspaces-hidden:v1'
+
+function loadHiddenSpaces(): string[] {
+  const list = readJSON(HIDDEN_SPACES_KEY)
+  return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : []
+}
 
 function loadCustomSpaces(): Workspace[] {
   const list = readJSON(CUSTOM_SPACES_KEY)
@@ -57,7 +64,12 @@ function loadWorkspaceId() {
   return typeof id === 'string' ? id : WORKSPACES[0].id
 }
 
-let state: State = { session: loadSession(), workspaces: [...WORKSPACES, ...loadCustomSpaces()], workspaceId: loadWorkspaceId() }
+function loadSpaces(): Workspace[] {
+  const hidden = new Set(loadHiddenSpaces())
+  return [...WORKSPACES, ...loadCustomSpaces()].filter((w) => !hidden.has(w.id))
+}
+
+let state: State = { session: loadSession(), workspaces: loadSpaces(), workspaceId: loadWorkspaceId() }
 setAuthToken(state.session?.token ?? null)
 
 const listeners = new Set<() => void>()
@@ -160,6 +172,47 @@ export function createWorkspace(name = ''): Workspace {
   set({ workspaces: [...state.workspaces, space] })
   selectWorkspace(space.id)
   return space
+}
+
+/** 프로젝트(스페이스) 지우기. 마지막 하나는 못 지워요.
+ *  - 목업: 목록에서 빼고 그 스페이스에 저장한 일정 · 카드 · 방 대화 등("키@id")도 지워요
+ *  - 서버: DELETE /projects/:id 후 목록을 새로 받아요 (서버에 그 API 가 없으면 ApiError)
+ *  지우는 게 지금 프로젝트면 남은 첫 프로젝트로 바꿔요. 결과: 바꾼 프로젝트 (안 바뀌었으면 null) */
+export async function deleteWorkspace(id: string): Promise<Workspace | null> {
+  const target = state.workspaces.find((w) => w.id === id)
+  if (!target) return null
+  const rest = state.workspaces.filter((w) => w.id !== id)
+  if (rest.length === 0) throw new Error('마지막 원정은 지울 수 없어요')
+  const wasCurrent = id === state.workspaceId || !state.workspaces.some((w) => w.id === state.workspaceId)
+  const next = wasCurrent ? rest[0] : null
+
+  if (!isMock) {
+    await api.projects.remove(id)
+    // 지금 원정대 · 목록은 부른 쪽이 data/hydrate 의 hydrateAll 로 다시 받아요 (서버가 current 를 정해요)
+    set({ workspaces: rest, workspaceId: next?.id ?? state.workspaceId })
+    return next
+  }
+
+  // 목업: 바꿀 프로젝트로 먼저 옮기고 (저장 키가 새 스페이스를 가리키게) 지워요
+  if (next) {
+    writeJSON(WORKSPACE_KEY, next.id)
+  }
+  if (WORKSPACES.some((w) => w.id === id)) writeJSON(HIDDEN_SPACES_KEY, [...new Set([...loadHiddenSpaces(), id])])
+  else writeJSON(CUSTOM_SPACES_KEY, loadCustomSpaces().filter((w) => w.id !== id))
+  try {
+    const suffix = `@${id}`
+    const keys: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k?.startsWith('oreum:') && k.endsWith(suffix)) keys.push(k)
+    }
+    keys.forEach(removeKey)
+  } catch {
+    /* 저장소를 못 쓰면 목록에서만 빠져요 */
+  }
+  set({ workspaces: rest, workspaceId: next?.id ?? state.workspaceId })
+  if (next) notifySpaceChange()
+  return next
 }
 
 // 토큰이 만료되면(401) 로그아웃 → 라우터가 로그인 화면으로 보냄
