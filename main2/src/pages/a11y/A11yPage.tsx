@@ -21,6 +21,11 @@ import { GlassPanel, PageHeader, PrimaryButton } from '@/ui'
 
 const A11Y_URL = (import.meta.env.VITE_A11Y_URL as string | undefined)?.replace(/\/$/, '') || 'http://localhost:5173'
 const A11Y_ORIGIN = new URL(A11Y_URL).origin
+/**
+ * 검사 앱이 이 컴퓨터의 개발 서버(npm run dev)인지 — 로그인 창 열기 · 로그인 상태 넘기기는 개발 서버에서만 돼요.
+ * 배포된 검사 앱(VITE_A11Y_URL=https://…)은 Vercel 서버(api/scan.ts)가 공개된 주소만 검사해요.
+ */
+const LOCAL_A11Y = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(A11Y_ORIGIN)
 
 /** 이 프로젝트의 검사 설정 (브라우저 저장) */
 interface A11ySetting {
@@ -260,7 +265,7 @@ const isOwnSite = (url: string) => {
  * 다른 사이트는 아무것도 보내지 않아요 (그때는 '로그인 창 열기'). 실패해도 검사는 그대로 진행해요.
  */
 async function shareOwnLogin(url: string) {
-  if (!isOwnSite(url)) return
+  if (!LOCAL_A11Y || !isOwnSite(url)) return
   try {
     const localStorageItems: { name: string; value: string }[] = []
     for (let i = 0; i < localStorage.length; i++) {
@@ -363,7 +368,10 @@ function UrlSetup({
               </p>
             )}
             <p id={`${id}-help`} className="text-xs leading-relaxed text-muted">
-              배포한 주소(https://…)나, 이 컴퓨터에서 켠 개발 서버 주소(http://localhost:…)를 넣을 수 있어요. 검사는 페이지 수에 따라 10초~2분쯤 걸려요.
+              {LOCAL_A11Y
+                ? '배포한 주소(https://…)나, 이 컴퓨터에서 켠 개발 서버 주소(http://localhost:…)를 넣을 수 있어요.'
+                : '인터넷에 공개된 주소(https://…)를 넣어 주세요. 내 컴퓨터 주소(localhost)는 검사할 수 없어요.'}{' '}
+              검사는 페이지 수에 따라 10초~2분쯤 걸려요.
             </p>
           </div>
 
@@ -393,8 +401,8 @@ function UrlSetup({
           </fieldset>
         </form>
 
-        {/* 로그인해야 보이는 화면 */}
-        <LoginSection url={checked.ok ? checked.url : null} />
+        {/* 로그인해야 보이는 화면 — 로그인 창(크롬)을 이 컴퓨터에 띄워야 해서 개발 서버에서만 */}
+        {LOCAL_A11Y && <LoginSection url={checked.ok ? checked.url : null} />}
 
         {onCancel && (
           <button type="button" onClick={onCancel} className="self-start rounded text-[13px] font-medium text-muted hover:text-ink">
@@ -535,11 +543,17 @@ function LoginSection({ url }: { url: string | null }) {
 function Offline({ onRetry }: { onRetry: () => void }) {
   return (
     <div role="alert" className="m-auto flex max-w-[440px] flex-col items-center gap-3 p-6 text-center">
-      <h1 className="text-base font-bold text-ink">접근성 검사 앱이 꺼져 있어요</h1>
+      <h1 className="text-base font-bold text-ink">{LOCAL_A11Y ? '접근성 검사 앱이 꺼져 있어요' : '접근성 검사 앱에 연결하지 못했어요'}</h1>
       <p className="text-sm leading-relaxed text-muted">
         검사는 전에 만든 A11y Translator 앱이 해요.
         <br />
-        <code className="font-mono text-ink">C:\A11</code> 폴더에서 <code className="font-mono text-ink">npm run dev</code> 를 켠 뒤 다시 시도해 주세요.
+        {LOCAL_A11Y ? (
+          <>
+            저장소 맨 위 폴더에서 <code className="font-mono text-ink">npm run dev</code> 를 켠 뒤 다시 시도해 주세요.
+          </>
+        ) : (
+          '잠시 후 다시 시도해 주세요. 계속 안 되면 검사 앱 배포 주소(VITE_A11Y_URL)를 확인해 주세요.'
+        )}
       </p>
       <p className="font-mono text-xs text-muted">{A11Y_URL}</p>
       <button type="button" onClick={onRetry} className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary hover:brightness-125">

@@ -12,6 +12,7 @@ import {
 } from 'react'
 import { FigmaMainCapture } from './FigmaMainCapture'
 import { CAPTURE_H, CAPTURE_W, OVERLAYS, type OverlayBox } from '@/shared/mocks/scan'
+import { useShotSrc } from '@/shared/api/shotStore'
 
 export interface SiteCaptureHandle {
   scrollToIssue: (issueId: string, selector?: string) => boolean
@@ -43,13 +44,15 @@ export function SiteCapture({
   className = '',
   children,
   overlays = OVERLAYS,
-  screenshotUrl,
+  screenshotUrl: savedUrl,
   onIssueSelect,
   issueNumbers,
   ref,
   contentRef,
   onHeightChange,
 }: SiteCaptureProps) {
+  // 배포 버전의 캡처(shot:<id>)는 이 브라우저(IndexedDB)에서 꺼내요 — shared/api/shotStore.ts
+  const screenshotUrl = useShotSrc(savedUrl).src
   const viewport = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(CAPTURE_W)
   const [imageSize, setImageSize] = useState({ src: '', height: CAPTURE_H })
@@ -125,7 +128,7 @@ export function SiteCapture({
                   })
               }}
             />
-          ) : (
+          ) : savedUrl ? null /* 실제 캡처를 꺼내는 중이거나 지워졌으면 예시 화면 대신 빈 화면 */ : (
             <FakeSite page={page} />
           )}
           {showOverlay &&

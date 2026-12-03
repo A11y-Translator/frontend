@@ -1,12 +1,21 @@
-// 개발 서버의 검사 서버(dev/inspectProxy.ts)에 실제 페이지 검사를 맡깁니다.
-// 개발 서버가 크롬을 화면 없이 띄워 페이지를 열고 axe-core 로 검사한 뒤, 결과와 화면 캡처를 돌려줘요.
+// 실제 페이지 검사를 검사 서버에 맡깁니다. 크롬을 화면 없이 띄워 페이지를 열고 axe-core 로 검사한 뒤, 결과와 화면 캡처를 돌려줘요.
+//  - 개발 서버(npm run dev): 이 컴퓨터의 크롬 — dev/inspectProxy.ts 의 /__inspect/scan
+//  - 배포 버전(Vercel): Vercel 서버의 크롬 — api/scan.ts 의 /api/scan
+//    캡처가 이미지(data:)로 와서 이 브라우저(IndexedDB)에 따로 저장해요 — shotStore.ts
+import { saveShot } from './shotStore'
+
+const LOCAL = import.meta.env.DEV
 const CONFIG_URL = '/__inspect/config'
-const NOT_DEV = '실제 페이지 검사는 개발 서버(npm run dev)에서만 할 수 있어요. 백엔드가 연결되면 서버가 검사해요.'
+const SCAN_URL = LOCAL ? '/__inspect/scan' : '/api/scan'
+/** 배포 서버는 처음 부를 때 크롬을 켜느라 조금 더 걸려요 */
+const SCAN_TIMEOUT_MS = LOCAL ? 60_000 : 90_000
+const NOT_DEV = '실제 페이지 검사 서버에 연결하지 못했어요. 개발 중이면 npm run dev 로 켜 주세요.'
 
 let devCheck: Promise<void> | null = null
 
-/** 개발 서버(검사 서버가 있는 곳)인지 확인. 아니면 오류 */
+/** 검사 서버가 있는지 확인. 개발 서버는 /__inspect/config 로 확인하고, 배포 버전은 /api/scan 이 늘 있어요 */
 export function ensureDevProxy(): Promise<void> {
+  if (!LOCAL) return Promise.resolve()
   devCheck ??= fetch(CONFIG_URL)
     .then((r) => (r.ok ? undefined : Promise.reject(new Error())))
     .catch(() => {
@@ -52,16 +61,19 @@ export interface ScanResult {
   violations: AxeViolation[]
 }
 
-/** 개발 서버에 실제 페이지 검사를 요청합니다 (보통 5~15초) */
+/** 검사 서버에 실제 페이지 검사를 요청합니다 (보통 5~15초) */
 export async function scanPage(url: string): Promise<ScanResult> {
   await ensureDevProxy()
   let r: Response
   try {
-    r = await fetch(`/__inspect/scan?url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(60_000) })
+    r = await fetch(`${SCAN_URL}?url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(SCAN_TIMEOUT_MS) })
   } catch {
-    throw new Error('페이지 검사가 60초 안에 끝나지 않았어요. 잠시 후 다시 시도해 주세요.')
+    throw new Error(`페이지 검사가 ${SCAN_TIMEOUT_MS / 1000}초 안에 끝나지 않았어요. 잠시 후 다시 시도해 주세요.`)
   }
   const data = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(data.error || '검사하지 못했어요.')
-  return data as ScanResult
+  if (!r.ok) throw new Error(data.error || (r.status === 504 ? '페이지 검사가 너무 오래 걸려서 멈췄어요. 잠시 후 다시 시도해 주세요.' : '검사하지 못했어요.'))
+  const result = data as ScanResult
+  // 배포 버전: 캡처 이미지는 IndexedDB 에, 검사 기록에는 짧은 주소만 (저장하지 못하면 캡처 없이 결과만)
+  if (result.screenshotUrl?.startsWith('data:')) result.screenshotUrl = await saveShot(result.screenshotUrl).catch(() => undefined)
+  return result
 }
