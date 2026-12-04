@@ -7,6 +7,7 @@ import { api } from "@/api";
 import { isMock } from "@/api/config";
 import { currentSpace } from "@/api/storage";
 import { pull } from "@/api/sync";
+import { ApiError } from "@/api/http";
 import type {
   Invitation,
   InviteInput,
@@ -132,7 +133,16 @@ export function useMyRoles(): TeamRoleId[] | undefined {
 export async function setMemberRoles(memberId: string, roles: TeamRoleId[]) {
   const project = state.detail;
   if (!project) throw new Error("원정대 정보를 아직 못 불러왔어요");
-  const updated = await api.projects.setMemberRoles(project.id, memberId, roles);
+  let updated: ProjectMember;
+  try {
+    updated = await api.projects.setMemberRoles(project.id, memberId, roles);
+  } catch (e) {
+    // 서버에 역할 바꾸기 API 가 아직 없으면(데모) 이 화면에서만 바꿔 둬요 — 새로 불러오면 서버 값으로 돌아가요
+    const missing = e instanceof ApiError && (e.code === "no_such_api" || e.status === 404 || e.status === 405);
+    const m = project.members.find((x) => x.id === memberId);
+    if (!missing || !m) throw e;
+    updated = { ...m, roles: project.roles.filter((r) => roles.includes(r.role ?? r.id)) };
+  }
   if (state.detail?.id === project.id)
     set({
       detail: {

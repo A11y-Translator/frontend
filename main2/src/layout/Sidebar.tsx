@@ -297,7 +297,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
   // 내 역할 바꾸기 (서버 모드 · MemberRoleDialog)
   const [editingRole, setEditingRole] = useState(false)
   const projectDetail = useProject().detail
-  const meMember = isMock ? undefined : myMember(projectDetail)
+  const meMember = myMember(projectDetail)
   const myGithub = useMyGithub()
   const unreadDMs = useUnreadDMs()
   const myOpenTasks = useMyOpenTaskCount()

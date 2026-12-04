@@ -67,7 +67,7 @@ export function MemberRoleDialog({
       title={isMe ? "내 역할 정하기" : `${member?.name ?? ""} 역할 바꾸기`}
       description={
         project
-          ? `${project.name} · 맡은 역할의 방에서 대화할 수 있어요.`
+          ? project.name
           : "원정대 정보를 불러오는 중이에요."
       }
     >
@@ -78,7 +78,7 @@ export function MemberRoleDialog({
       >
         <fieldset className="flex flex-col gap-2">
           <legend className={`${FIELD_LABEL} mb-2`}>
-            역할 <span className="font-medium text-muted">(여러 개 고를 수 있어요)</span>
+            역할
           </legend>
           <div className="flex flex-wrap gap-1.5">
             {roles.map((r) => {
@@ -111,9 +111,6 @@ export function MemberRoleDialog({
             })}
           </div>
         </fieldset>
-        {pick.length === 0 && (
-          <p className="text-xs text-muted">역할을 하나 이상 골라 주세요.</p>
-        )}
         {error && (
           <p role="alert" className="text-xs font-medium text-blocked">
             {error}

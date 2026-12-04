@@ -305,7 +305,6 @@ function RoomCard({ card, people }: { card: LiveRoomCard; people?: number }) {
         </h2>
         <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center">
           <p className="text-sm font-semibold text-ink">아직 {role.label} 팀원이 없어요</p>
-          <p className="text-[13px] text-muted">팀원이 들어오면 이 방의 진행 상황이 여기에 보여요.</p>
           {isLeader && (
             <button type="button" onClick={() => setInviting(true)} className="rounded-full border border-line bg-surface px-4 py-2 text-[13px] font-medium text-ink hover:bg-fill-3">
               ＋ {role.label} 팀원 초대하기
@@ -425,6 +424,16 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
         <h2 id="board-members" className="text-[17px] leading-[1.35] font-bold tracking-[-0.025em] text-ink">
           팀원 <span className="font-mono text-sm font-medium text-muted">{members.length}명</span>
         </h2>
+        {/* 정한 인원이 다 차도 더 초대할 수 있어요 */}
+        {project?.isLeader !== false && (plan.roles[0] || project?.roles[0]) && (
+          <button
+            type="button"
+            onClick={() => setInviting((plan.roles[0]?.role ?? plan.roles[0]?.id ?? project?.roles[0]?.role ?? project?.roles[0]?.id) as TeamRoleId)}
+            className="ml-auto rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-fill-3"
+          >
+            ＋ 팀원 초대
+          </button>
+        )}
         <p className="text-xs text-muted">{needs > 0 ? `${needs}명이 확인하거나 풀어야 할 일이 있어요` : '모두 막힘 없이 진행 중이에요'}</p>
       </div>
 
@@ -435,7 +444,8 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
           const role = roleInfo(m.role)
           // 서버 모드: 리더는 누구 역할이든, 나는 내 역할을 바꿀 수 있어요 (MemberRoleDialog)
           const pm = project?.members.find((x) => x.name === m.name) ?? null
-          const editable = !isMock && !!pm && canEditRole(pm, project)
+          // 리더는 누구 역할이든, 나는 내 역할을 바꾸고 더해요 (목업 데모에서도)
+          const editable = !!pm && canEditRole(pm, project)
           return (
             <li key={m.name}>
               {/* 아바타·이름 = 프로필 창 · 가운데 = 그 사람이 볼 일로 · 오른쪽 = 메시지 */}
@@ -454,7 +464,7 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
                       <button
                         type="button"
                         onClick={() => setEditing(pm)}
-                        aria-label={`${m.name} 역할 ${role.label} · 바꾸기`}
+                        aria-label={`${m.name} 역할 ${rolesText(pm, role.label)} · 바꾸기`}
                         className="shrink-0 rounded-md px-1.5 text-[11px] font-medium hover:ring-1 hover:ring-current"
                         style={{ color: role.color, background: role.bg }}
                       >
@@ -499,7 +509,7 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
 
 /** 팀원 역할 글자: 여러 역할이면 'FE · BE' (서버 모드) */
 function rolesText(pm: ProjectMember | null, fallback: string) {
-  if (!pm || isMock) return fallback
+  if (!pm) return fallback
   const all = memberRoles(pm)
   return all.length > 1 ? all.map((r) => roleInfo(r).label).join(' · ') : fallback
 }

@@ -134,7 +134,7 @@ export function NewProjectDialog({
       open={open}
       onOpenChange={change}
       title="새 원정 시작"
-      description="이름과 역할을 정하고, 시작하기에서 기획안 · 일정 · 인원을 넣어요."
+      description="이름과 역할을 정해요."
     >
       <form
         noValidate
@@ -216,11 +216,11 @@ export function NewProjectDialog({
           </div>
         </fieldset>
 
-        {/* 내 역할: 여러 개 고를 수 있어요 (서버 모드) */}
+        {/* 내 역할: 여러 개 (서버 모드) */}
         {!isMock && (
           <fieldset className="flex flex-col gap-2">
             <legend className={`${FIELD_LABEL} mb-2`}>
-              내 역할 <span className="font-medium text-muted">(여러 개 고를 수 있어요)</span>
+              내 역할
             </legend>
             <div className="flex flex-wrap gap-1.5">
               {all.map((r) => {
@@ -243,11 +243,6 @@ export function NewProjectDialog({
                 );
               })}
             </div>
-            <p className="text-xs text-muted">
-              {mine.length === 0
-                ? "역할 없이 만들면 역할 방에서 대화할 수 없어요. 나중에 정해도 돼요."
-                : "고른 역할의 방에서 모두 대화할 수 있어요."}
-            </p>
           </fieldset>
         )}
         {error && (

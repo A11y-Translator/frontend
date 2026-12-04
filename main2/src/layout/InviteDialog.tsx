@@ -144,7 +144,7 @@ export function InviteDialog({
         >
           <fieldset className="flex flex-col gap-2">
             <legend className={`${FIELD_LABEL} mb-2`}>
-              맡길 역할 <span className="font-medium text-muted">(여러 개 고를 수 있어요)</span>
+              맡길 역할
             </legend>
             <div className="flex flex-wrap gap-1.5">
               {(allRoles.length > 0 ? allRoles : [role]).map((x) => {
