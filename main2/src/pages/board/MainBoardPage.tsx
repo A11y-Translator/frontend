@@ -16,6 +16,7 @@ import { ME, type RoleId } from '@/data/mock'
 import { checkpointRanges, deadlineChip, deadlineText, usePlan } from '@/data/planStore'
 import { blockedDays, dueShort, dueState, isMyWork, isOpen, routeText, sortByUrgency, statusText, useRequests } from '@/data/requestStore'
 import { useRoomMessages } from '@/data/roomStore'
+import { useDemoOn } from '@/data/demoData'
 import { useSession, useWorkspace } from '@/data/sessionStore'
 import { Page } from '@/layout/Page'
 import { Avatar } from '@/ui'
@@ -43,6 +44,7 @@ export function MainBoardPage() {
   const space = useWorkspace().current.id
   const cards = useRequests()
   const messages = useRoomMessages()
+  useDemoOn() // 예시 데이터를 켜고 끄면 방 카드도 다시
   const extraRoles = useTeamRoles().filter((r) => !r.base)
   // 서버 모드: 역할마다 실제 팀원 수 (없으면 방 카드를 빈 방 안내로). 목업은 예시 팀원이 늘 있어요
   const members = useProject().detail?.members

@@ -5,8 +5,9 @@
 import { useSyncExternalStore } from 'react'
 import { api } from '@/api'
 import { isMock } from '@/api/config'
-import { currentSpace, onSpaceChange, readJSON, spaceKey } from '@/api/storage'
+import { currentSpace, onSpaceChange, readJSON, spaceKey, writeJSON } from '@/api/storage'
 import { pull, push } from '@/api/sync'
+import { demoOn, shiftDeep, subscribeDemo } from './demoData'
 import { DEMO_SPACES, type RoleId } from './mock'
 import { roleInfo, type TeamRoleId } from './roles'
 
@@ -291,8 +292,23 @@ export function readRequestsOf(space: string): HandoffCard[] {
 /** 내 일: 내가 만들어 보낼 일 + 나에게 전달돼 내가 확인할 일 */
 export const isMyWork = (c: HandoffCard, me: string) => c.maker === me || (c.requester === me && c.status === 'delivered')
 
+/* ── 서버 모드의 예시 카드 (data/demoData) — 서버 카드 뒤에 겹쳐 보여 주고, 한 일은 이 브라우저에만 저장 ── */
+const DEMO_CARDS_KEY = 'oreum:demo-cards:v1'
+const DEMO_IDS = new Set(seedRequests().map((c) => c.id))
+function readDemoCards(): HandoffCard[] {
+  const saved = readJSON(DEMO_CARDS_KEY)
+  return Array.isArray(saved) && saved.every((c: Partial<HandoffCard> | null) => c && typeof c.id === 'string' && Array.isArray(c.history))
+    ? (saved as HandoffCard[])
+    : shiftDeep(seedRequests())
+}
+let demoCards: HandoffCard[] = isMock ? [] : readDemoCards()
+let serverCards: HandoffCard[] = []
+/** 이 카드가 서버에 없는 예시 카드인지 (서버 모드) */
+const isDemoCard = (id: string) => !isMock && DEMO_IDS.has(id) && !serverCards.some((c) => c.id === id)
+const withDemo = (list: HandoffCard[]) => (demoOn() ? [...list, ...demoCards.filter((d) => !list.some((c) => c.id === d.id))] : list)
+
 // http 모드에서는 비어 있다가 서버 값이 들어옴 (hydrateRequests)
-let cards: HandoffCard[] = isMock ? readLocalRequests() : []
+let cards: HandoffCard[] = isMock ? readLocalRequests() : withDemo([])
 const listeners = new Set<() => void>()
 
 function set(next: HandoffCard[]) {
@@ -300,8 +316,18 @@ function set(next: HandoffCard[]) {
   listeners.forEach((l) => l())
 }
 
+/** 서버에서 받은 목록 (+ 예시 카드) */
+function setServer(list: HandoffCard[]) {
+  serverCards = list
+  set(withDemo(list))
+}
+
 // 스페이스를 바꾸면 그 스페이스(프로젝트)의 넘겨주기 카드로
-onSpaceChange(() => set(isMock ? readLocalRequests() : []))
+onSpaceChange(() => (isMock ? set(readLocalRequests()) : setServer([])))
+// 예시 데이터를 켜고 끄면 바로
+subscribeDemo(() => {
+  if (!isMock) set(withDemo(cards.filter((c) => !isDemoCard(c.id))))
+})
 
 /** 카드 하나만 갈아 끼움 (서버가 돌려준 값 · 되돌리기) */
 const replace = (id: string, card: HandoffCard) => set(cards.map((c) => (c.id === id ? card : c)))
@@ -325,7 +351,7 @@ export const getRequest = (id: string) => cards.find((c) => c.id === id)
 
 /** 서버에서 불러오기 (http 모드에서 시작할 때 · 로그인 직후) */
 export function hydrateRequests() {
-  return pull('요청 불러오기', () => api.requests.list(), set)
+  return pull('요청 불러오기', () => api.requests.list(), isMock ? set : setServer)
 }
 
 /* ───────── 바꾸기 ───────── */
@@ -377,6 +403,12 @@ function change(id: string, action: RequestAction, fn: (card: HandoffCard) => Ha
   const next = card && fn(card)
   if (!card || !next) return undefined
   replace(id, next)
+  // 예시 카드는 서버에 없어요 → 이 브라우저에만
+  if (isDemoCard(id)) {
+    demoCards = demoCards.map((c) => (c.id === id ? next : c))
+    writeJSON(DEMO_CARDS_KEY, demoCards)
+    return next
+  }
   push('요청 저장', () => api.requests.update(id, { action, card: next }), {
     // 그 사이에 또 바뀌었으면 건드리지 않음
     rollback: () => {
@@ -526,6 +558,13 @@ export function addComment(id: string, kind: 'comment' | 'question', text: strin
 
 /** 예시 데이터로 되돌리기 (데모용) */
 export function resetRequests() {
+  // 서버 모드: 서버 카드는 그대로, 예시 카드만 처음으로 (이 브라우저에 저장된 것)
+  if (!isMock) {
+    demoCards = shiftDeep(seedRequests())
+    writeJSON(DEMO_CARDS_KEY, null)
+    set(withDemo(cards.filter((c) => !isDemoCard(c.id))))
+    return
+  }
   const prev = cards
   set(seedRequests())
   push('예시 데이터로 되돌리기', () => api.requests.reset(), { rollback: () => set(prev), done: set })

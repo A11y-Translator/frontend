@@ -30,6 +30,7 @@ import { NewProjectDialog } from './NewProjectDialog'
 import { useNavTip } from './navTip'
 import { ProfileDialog } from './ProfileDialog'
 import { useMyProfile } from '@/data/myProfile'
+import { setDemoOn, useDemoOn } from '@/data/demoData'
 import { useUnreadDMs } from '@/data/dmStore'
 import { githubUrl, useMyGithub } from '@/data/people'
 import { useMyOpenTaskCount } from '@/pages/me/myTasks'
@@ -296,6 +297,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
   const [editingProfile, setEditingProfile] = useState(false)
   const myEmail = useMyProfile().email
   const myGithub = useMyGithub()
+  const demo = useDemoOn()
   const unreadDMs = useUnreadDMs()
   const myOpenTasks = useMyOpenTaskCount()
   // 진행 중인 프로젝트면 시작하기는 숨겨요
@@ -566,6 +568,19 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
               <Menu.Item onSelect={() => setEditingProfile(true)} className={`${MENU_ITEM} text-ink`}>
                 프로필 수정
               </Menu.Item>
+              {!isMock && (
+                <Menu.CheckboxItem
+                  checked={demo}
+                  onCheckedChange={(v) => setDemoOn(v === true)}
+                  onSelect={(e) => e.preventDefault()}
+                  className={`${MENU_ITEM} text-ink`}
+                >
+                  예시 데이터 보기
+                  <span aria-hidden className={`ml-auto flex h-4 w-7 items-center rounded-full p-0.5 transition-colors ${demo ? 'bg-ink' : 'bg-fill-2'}`}>
+                    <span className={`size-3 rounded-full bg-canvas transition-transform ${demo ? 'translate-x-3' : ''}`} />
+                  </span>
+                </Menu.CheckboxItem>
+              )}
               <Menu.Separator className="mx-1 my-1.5 h-px bg-line" />
               <Menu.Item
                 onSelect={() => {

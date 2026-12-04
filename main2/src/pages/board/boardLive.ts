@@ -17,6 +17,7 @@ import type { RoomMessage } from "@/data/roomStore";
 import { ROOM_CARDS, type RoomCardData } from "./boardData";
 import { roleInfo, type TeamRoleId } from "@/data/roles";
 import { isMock } from "@/api/config";
+import { demoOn, shiftDeep } from "@/data/demoData";
 
 /** 피그마 예시 글자를 빈칸 채우기로 쓰는 스페이스 (목업 모드에서만 — 서버 모드는 실제 값만 보여요) */
 const FIGMA_SPACE = "a11y-team";
@@ -88,7 +89,11 @@ export function liveRoomCard(
   messages: readonly RoomMessage[],
 ): LiveRoomCard {
   const seed: RoomCardData | undefined =
-    isMock && space === FIGMA_SPACE ? ROOM_CARDS.find((c) => c.role === role) : undefined;
+    isMock && space === FIGMA_SPACE
+      ? ROOM_CARDS.find((c) => c.role === role)
+      : !isMock && demoOn()
+        ? shiftDeep(ROOM_CARDS.find((c) => c.role === role))
+        : undefined;
   // 최근 자료: 이 역할이 보낸 카드 중 링크가 있는 가장 최근 것 (목록 뒤쪽이 최근)
   const withLink = [...cards]
     .reverse()

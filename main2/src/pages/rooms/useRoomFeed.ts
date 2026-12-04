@@ -2,6 +2,7 @@
 // 메시지와 이벤트는 저장소에서 오기 때문에 다른 화면에 다녀와도 남고, 다른 방에서 한 일도 관련된 방에 보여요.
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { isMock } from '@/api/config'
+import { shiftDeep, useDemoOn } from '@/data/demoData'
 import { useRequests } from '@/data/requestStore'
 import { inRoom, sendRoomMessage, useRoomMessages, type RoomId } from '@/data/roomStore'
 import { getAuthor } from '@/data/sessionStore'
@@ -21,7 +22,7 @@ export interface RoomFeedState {
 }
 
 /**
- * initial = 피그마 예시 대화 (목업 모드에서만 보임 — 서버가 붙으면 서버 메시지만)
+ * initial = 피그마 예시 대화 (목업 모드 · 서버 모드에서 "예시 데이터 보기"를 켰을 때 — 날짜는 오늘 기준으로 옮겨요)
  * room    = 어느 방인지 ('all' = 전체 원정대)
  * since   = 이 시각(ms) 뒤에 생긴 것만 (09 확인 화면: 카드 아래에 지금부터 오간 것만 보여 줌)
  */
@@ -29,6 +30,8 @@ export function useRoomFeed(initial: readonly FeedItem[], room: RoomId, options:
   const { since = 0 } = options
   const cards = useRequests()
   const messages = useRoomMessages()
+  const demo = useDemoOn()
+  const example = useMemo(() => (isMock ? initial : demo ? shiftDeep(initial) : []), [initial, demo])
   const [local, setLocal] = useState<FeedItem[]>([])
   const [live, setLive] = useState('')
   const seq = useRef(0)
@@ -43,8 +46,8 @@ export function useRoomFeed(initial: readonly FeedItem[], room: RoomId, options:
       .filter((x) => x.ts >= since)
       .sort((a, b) => a.ts - b.ts)
       .map((x): FeedItem => x.item)
-    return [...(isMock ? initial : []), ...stored, ...local]
-  }, [initial, messages, cards, room, since, local])
+    return [...example, ...stored, ...local]
+  }, [example, messages, cards, room, since, local])
 
   // 같은 문구를 연달아 보내도 다시 읽히도록 끝에 보이지 않는 공백을 번갈아 붙임
   const announce = useCallback((message: string) => {
