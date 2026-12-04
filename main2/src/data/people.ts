@@ -10,6 +10,7 @@ import { SPACE_MEMBERS } from "./mock";
 import { findMember, getProject, useProject } from "./projectStore";
 import type { TeamRoleId } from "./roles";
 import { getSession } from "./sessionStore";
+import { getMyProfile, useMyProfile } from "./myProfile";
 
 export interface PersonInfo {
   email?: string;
@@ -69,7 +70,7 @@ export function personInfo(name: string): PersonInfo {
   const me = getSession()?.user;
   if (me && me.name === name)
     return {
-      email: me.email || (isMock ? PEOPLE[name]?.email : undefined),
+      email: getMyProfile().email || me.email || (isMock ? PEOPLE[name]?.email : undefined),
       github: myGithub || undefined,
     };
   const email = findMember(name)?.email;
@@ -86,6 +87,7 @@ export function personInfo(name: string): PersonInfo {
 /** 화면에서: 내 GitHub 을 바꾸면 다시 그려져요 */
 export function usePersonInfo(name: string): PersonInfo {
   useMyGithub();
+  useMyProfile();
   useProject();
   return personInfo(name);
 }

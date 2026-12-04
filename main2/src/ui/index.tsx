@@ -2,6 +2,7 @@
 // (피그마 "최종 3 · 다듬음" 의 유리 패널 · 카드 · 칩 · 버튼)
 import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
 import { roleInfo } from '@/data/roles'
+import { usePhotoOf } from '@/data/myProfile'
 import type { TeamRoleId } from '@/data/roles'
 
 type DivProps = HTMLAttributes<HTMLDivElement>
@@ -135,6 +136,9 @@ export function RoleChip({ role, children }: { role: TeamRoleId; children: React
 
 /** 이름 첫 글자 아바타 */
 export function Avatar({ name, size = 28, className = '' }: { name: string; size?: number; className?: string }) {
+  // 내 프로필 사진을 넣었으면 그 사진 (data/myProfile)
+  const photo = usePhotoOf(name)
+  if (photo) return <img src={photo} alt="" aria-hidden width={size} height={size} style={{ width: size, height: size }} className={`shrink-0 rounded-full object-cover ${className}`} />
   return (
     <span
       aria-hidden
