@@ -1,9 +1,10 @@
 // 초대 링크를 연 화면 (/invite/<토큰>) — 백엔드 GET /invitations/:token · POST /invitations/:token/accept
-//  - 로그인 전에도 어느 원정대 · 누가 · 어떤 역할로 초대했는지 보여요
-//  - 로그인 안 했으면 "로그인하고 참여하기" → 로그인(또는 가입) 뒤 이 화면으로 돌아와요 (/login?invite=<토큰>)
+//  - 로그인 안 했으면 바로 로그인 · 회원가입 화면으로 (/login?invite=<토큰> — 거기 위에 어떤 초대인지 보여요)
+//    → 로그인(또는 가입)하면 이 화면으로 돌아와 바로 참여해요
+//  - 이미 로그인했으면 어느 원정대 · 누가 · 어떤 역할로 초대했는지 보고 "참여하기"
 //  - 참여하면 서버가 그 원정대를 "지금 원정대"로 보니, 모든 값을 다시 불러오고 그 원정대의 첫 화면으로
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api } from '@/api'
 import { errorMessage } from '@/api/http'
 import type { InvitationPreview } from '@/api/types'
@@ -29,8 +30,12 @@ export function InvitePage() {
   const [preview, setPreview] = useState<InvitationPreview | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // 방금 이 초대를 받으려고 로그인 · 가입하고 돌아왔으면 한 번 더 누르지 않게 바로 참여
+  const fromLogin = (useLocation().state as { fromLogin?: boolean } | null)?.fromLogin === true
+  const [autoTried, setAutoTried] = useState(false)
 
   useEffect(() => {
+    if (!session) return
     let alive = true
     api.invitations.preview(token).then(
       (p) => alive && setPreview(p),
@@ -39,7 +44,7 @@ export function InvitePage() {
     return () => {
       alive = false
     }
-  }, [token])
+  }, [token, session])
 
   const accept = async () => {
     setBusy(true)
@@ -55,6 +60,16 @@ export function InvitePage() {
   }
 
   const closed = preview && preview.status !== 'pending'
+
+  useEffect(() => {
+    if (!fromLogin || autoTried || !session || preview?.status !== 'pending') return
+    setAutoTried(true)
+    void accept()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 돌아온 뒤 한 번만
+  }, [fromLogin, autoTried, session, preview])
+
+  // 로그인 전이면 로그인 · 회원가입부터
+  if (!session) return <Navigate to={`/login?invite=${encodeURIComponent(token)}`} replace />
 
   return (
     <div className="flex min-h-full w-full items-center justify-center p-4">

@@ -26,7 +26,7 @@ import { checkpointHref, legendCards, PIN_HEAD, STEP_TEXT, stepKind, liveRoomCar
 import { roleInfo, useTeamRoles, type TeamRoleId } from '@/data/roles'
 import { InviteDialog } from '@/layout/InviteDialog'
 import { unreadFrom, useDMs } from '@/data/dmStore'
-import { canEditRole, memberRole, useMyRole, useProject } from '@/data/projectStore'
+import { canEditRole, memberRole, memberRoles, useMyRole, useProject } from '@/data/projectStore'
 import { MemberRoleDialog } from '@/layout/MemberRoleDialog'
 import { isMock } from '@/api/config'
 import type { ProjectMember } from '@/api/types'
@@ -46,7 +46,7 @@ export function MainBoardPage() {
   const extraRoles = useTeamRoles().filter((r) => !r.base)
   // 서버 모드: 역할마다 실제 팀원 수 (없으면 방 카드를 빈 방 안내로). 목업은 예시 팀원이 늘 있어요
   const members = useProject().detail?.members
-  const people = (role: TeamRoleId) => (isMock || !members ? undefined : members.filter((m) => memberRole(m) === role).length)
+  const people = (role: TeamRoleId) => (isMock || !members ? undefined : members.filter((m) => memberRoles(m).includes(role)).length)
 
   return (
     <Page>
@@ -410,7 +410,9 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
   const empty = plan.roles.flatMap((r) => {
     // 기본 역할은 그 id, 추가한 역할은 일정의 역할 id
     const role = r.role ?? r.id
-    const missing = r.people - members.filter((m) => m.role === role).length
+    // 서버 모드: 한 사람이 여러 역할을 맡으면 그 역할 모두에 들어가요
+    const have = project && !isMock ? project.members.filter((m) => memberRoles(m).includes(role)).length : members.filter((m) => m.role === role).length
+    const missing = r.people - have
     return missing > 0 ? [{ role, missing }] : []
   })
   const needs = members.filter((m) => m.state === 'blocked' || m.state === 'confirm').length
@@ -456,11 +458,11 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
                         className="shrink-0 rounded-md px-1.5 text-[11px] font-medium hover:ring-1 hover:ring-current"
                         style={{ color: role.color, background: role.bg }}
                       >
-                        {pm && !memberRole(pm) ? '역할 정하기' : role.label} <span aria-hidden>▾</span>
+                        {pm && !memberRole(pm) ? '역할 정하기' : rolesText(pm, role.label)} <span aria-hidden>▾</span>
                       </button>
                     ) : (
                       <span className="shrink-0 rounded-md px-1.5 text-[11px] font-medium" style={{ color: role.color, background: role.bg }}>
-                        {role.label}
+                        {pm && !isMock && !memberRole(pm) ? '역할 없음' : rolesText(pm, role.label)}
                       </span>
                     )}
                   </span>
@@ -493,6 +495,13 @@ function MembersCard({ cards }: { cards: ReturnType<typeof useRequests> }) {
       {inviting && <InviteDialog role={inviting} open onOpenChange={(o) => !o && setInviting(null)} />}
     </section>
   )
+}
+
+/** 팀원 역할 글자: 여러 역할이면 'FE · BE' (서버 모드) */
+function rolesText(pm: ProjectMember | null, fallback: string) {
+  if (!pm || isMock) return fallback
+  const all = memberRoles(pm)
+  return all.length > 1 ? all.map((r) => roleInfo(r).label).join(' · ') : fallback
 }
 
 /** 자료 옆 작은 화면 그림 (피그마 Mini thumb — 도형으로만 된 장식) */

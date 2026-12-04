@@ -48,6 +48,10 @@ export const memberRole = (m: ProjectMember): TeamRoleId | undefined => {
   return r ? (r.role ?? r.id) : undefined;
 };
 
+/** 팀원 한 명이 맡은 역할 전부 (한 사람이 여러 역할을 맡을 수 있어요) */
+export const memberRoles = (m: ProjectMember): TeamRoleId[] =>
+  m.roles.map((r) => r.role ?? r.id);
+
 /** 이름으로 팀원 찾기 (프로필 이메일) */
 export const findMember = (name: string) =>
   state.detail?.members.find((m) => m.name === name);
@@ -77,17 +81,20 @@ export function hydrateProject() {
 
 /** http 모드 "새 원정 시작": 원정대를 만들면 서버가 그걸 지금 원정대로 봐요 → 모든 값을 새로 불러와요.
  *  마감은 시작하기에서 정하니 우선 2주 뒤로 넣어 둬요 (PUT /plan 이 고쳐요)
- *  myRole = 만든 사람(리더)이 맡을 역할 — 안 보내면 서버가 리더에게 역할을 하나도 안 줘서 어느 역할 방에서도 말을 못 해요 */
+ *  roles = 이 원정대의 역할 (기본 3개 + 만들 때 더한 기획 · QA …) · myRoles = 만든 사람(리더)이 맡을 역할들(기본은 키, 더한 역할은 이름) — 안 보내면 서버가 리더에게 역할을 하나도 안 줘서 어느 역할 방에서도 말을 못 해요 */
 export async function createServerProject(
   name: string,
-  myRole: "design" | "front" | "back",
+  roles: { label: string; role?: "design" | "front" | "back" }[],
+  myRoles: string[],
 ): Promise<ProjectDetail> {
   const deadline = new Date(Date.now() + 14 * 24 * 3600_000);
   deadline.setHours(18, 0, 0, 0);
   return api.projects.create({
     name,
     deadlineAt: deadline.toISOString(),
-    myRoles: [myRole],
+    // 역할마다 우선 1명 (인원은 시작하기에서 고쳐요)
+    roles: roles.map((r) => ({ label: r.label, people: 1, ...(r.role ? { role: r.role } : {}) })),
+    myRoles,
   });
 }
 
@@ -105,20 +112,27 @@ export function myMember(detail = state.detail) {
  *  로그인 정보의 user.role 은 역할이 없으면 늘 'design' 이라(백엔드 FALLBACK_ROLE) 실제와 다를 수 있어요.
  *  결과: 역할 id · null = 이 원정대에서 맡은 역할 없음 · 원정대 정보를 아직 못 불러왔으면 user.role */
 export function useMyRole(): TeamRoleId | null | undefined {
-  const user = useSession()?.user;
-  const { detail } = useProject();
-  if (isMock || !detail) return user?.role;
-  const m = myMember(detail);
-  if (!m) return user?.role;
-  return memberRole(m) ?? null;
+  const roles = useMyRoles();
+  return roles === undefined ? undefined : (roles[0] ?? null);
 }
 
-/** 원정대원 역할 바꾸기 (리더는 누구든 · 원정대원은 자기 것만 — 서버가 막아요).
- *  role = 이 원정대의 역할 id (기본 역할은 'design' 같은 키, 추가한 역할은 그 id). 내 역할을 바꾸면 로그인 정보의 역할도 새로 받아요 */
-export async function setMemberRole(memberId: string, role: TeamRoleId) {
+/** 내 역할 전부 — 여러 역할을 맡으면 그 방 모두에서 대화할 수 있어요.
+ *  [] = 맡은 역할 없음 · undefined = 아직 모름 (로그인 전) */
+export function useMyRoles(): TeamRoleId[] | undefined {
+  const user = useSession()?.user;
+  const { detail } = useProject();
+  const fallback = user?.role ? [user.role] : undefined;
+  if (isMock || !detail) return fallback;
+  const m = myMember(detail);
+  return m ? memberRoles(m) : fallback;
+}
+
+/** 원정대원 역할 바꾸기 (리더는 누구든 · 원정대원은 자기 것만 — 서버가 막아요). 여러 역할을 한 번에 정해요.
+ *  roles = 이 원정대의 역할 id들 (기본 역할은 'design' 같은 키, 추가한 역할은 그 id). 내 역할을 바꾸면 로그인 정보의 역할도 새로 받아요 */
+export async function setMemberRoles(memberId: string, roles: TeamRoleId[]) {
   const project = state.detail;
   if (!project) throw new Error("원정대 정보를 아직 못 불러왔어요");
-  const updated = await api.projects.setMemberRoles(project.id, memberId, [role]);
+  const updated = await api.projects.setMemberRoles(project.id, memberId, roles);
   if (state.detail?.id === project.id)
     set({
       detail: {

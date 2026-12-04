@@ -47,7 +47,7 @@ function GuestOnly({ children }: { children: ReactNode }) {
   if (!session || (isMock && session === initial)) return children
   // 초대 링크에서 로그인하러 왔으면 그 초대 화면으로 돌아가요
   const invite = params.get('invite')
-  return <Navigate to={invite ? `/invite/${encodeURIComponent(invite)}` : projectHome()} replace />
+  return <Navigate to={invite ? `/invite/${encodeURIComponent(invite)}` : projectHome()} state={invite ? { fromLogin: true } : undefined} replace />
 }
 
 /** 시작하기(기획안 넣기)는 새 프로젝트에서만 — 이미 진행 중인 프로젝트면 그 프로젝트의 추천 루트로 */

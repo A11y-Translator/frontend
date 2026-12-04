@@ -2,8 +2,10 @@
 // 로그인은 api.auth 를 거칩니다 (@/data/sessionStore). 목업 모드에서는 아무 이메일 · 비밀번호로나 들어가고,
 // 구글로 로그인하기는 예시 사용자로 들어가요 (서버 모드는 구글 공식 버튼 → POST /auth/google, layout/GoogleButton). 로그인되면 라우터(GuestOnly)가 시작하기(/start)로 보냅니다.
 // "회원 가입하기"를 누르면 같은 패널이 가입 모양(이름 칸 추가)으로 바뀌어요 — 서버 POST /auth/register, 가입하면 바로 로그인.
-import { useId, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { api } from '@/api'
+import type { InvitationPreview } from '@/api/types'
 import { errorMessage } from '@/api/http'
 import { signIn, signInWithGoogle, signUp } from '@/data/sessionStore'
 import logo from '@/assets/logo-oreum-ink.svg'
@@ -21,7 +23,10 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function LoginPage() {
   const soon = useSoon()
   const id = useId()
-  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  // 초대 링크로 왔으면(?invite=<토큰>) 어떤 초대인지 위에 보여 주고, 처음 오는 사람이 많으니 회원가입부터
+  const invite = useSearchParams()[0].get('invite')
+  const [invitation, setInvitation] = useState<InvitationPreview | null>(null)
+  const [mode, setMode] = useState<'login' | 'signup'>(invite ? 'signup' : 'login')
   const signup = mode === 'signup'
   const nameRef = useRef<HTMLInputElement>(null)
   const [name, setName] = useState('')
@@ -31,6 +36,23 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<{ name?: string; email?: string; password?: string; form?: string }>({})
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!invite) return
+    let alive = true
+    api.invitations.preview(invite).then(
+      (p) => {
+        if (!alive) return
+        setInvitation(p)
+        // 이메일로 받은 초대면 그 이메일을 미리 넣어 둬요
+        if (p.email) setEmail((cur) => cur || p.email || '')
+      },
+      () => {},
+    )
+    return () => {
+      alive = false
+    }
+  }, [invite])
 
   // 로그인에 성공하면 세션이 생기고, 라우터가 시작하기로 보냄. 실패하면 문구를 보여 줌
   const run = async (login: () => Promise<void>) => {
@@ -85,6 +107,14 @@ export function LoginPage() {
             <img src={logo} alt="" width={29.58} height={34.11} />
           </Link>
 
+          {invitation && (
+            <div role="note" className="mt-6 w-full rounded-2xl border border-line bg-surface px-4 py-3 text-center">
+              <p className="text-xs text-muted">{invitation.invitedBy.name}님이 초대했어요</p>
+              <p className="mt-0.5 text-sm font-bold text-ink">{invitation.project.name} 원정대</p>
+              {invitation.roles.length > 0 && <p className="mt-0.5 text-xs text-ink">역할 · {invitation.roles.map((r) => r.label).join(' · ')}</p>}
+              <p className="mt-1.5 text-xs text-muted">{signup ? '가입하면' : '로그인하면'} 바로 참여해요.</p>
+            </div>
+          )}
           <form noValidate className="mt-8 flex w-full flex-col items-center gap-6 @4xl:mt-[45px] @4xl:gap-7" onSubmit={submit}>
             <div className="flex w-full flex-col gap-3 @4xl:gap-4">
               {signup && (

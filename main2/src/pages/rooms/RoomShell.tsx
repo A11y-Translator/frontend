@@ -35,7 +35,7 @@
 //             leading?: ReactNode(입력칸 앞 칩) · inputRef?: Ref<HTMLInputElement> · disabled?: boolean
 // useRoomFeed(initial, room) → { items, send(text, note?, to?), append(item, announce?), announce(text), live }   (./useRoomFeed)
 //   · 보낸 메시지는 저장소(@/data/roomStore)에, 요청 · 넘겨주기 · 수정 요청 · 확인 · 막힘 줄은 카드 기록(./roomEvents)에서 와요.
-import { myMember, useMyRole, useProject } from "@/data/projectStore";
+import { myMember, useMyRole, useMyRoles, useProject } from "@/data/projectStore";
 import { MemberRoleDialog } from "@/layout/MemberRoleDialog";
 import {
   useEffect,
@@ -189,8 +189,9 @@ export function RoomFeed({
   const compact = density === "compact";
   // 내 역할: 서버 모드는 원정대 멤버 정보 (null = 맡은 역할 없음 → 어느 역할 방에서도 읽기만)
   const me = useMyRole();
-  // 다른 역할의 방: 읽기만 · 대화 대신 요청 (내 방이 아니면 넘겨주기 버튼도 숨김)
-  const locked = !!room && me !== undefined && me !== room;
+  const mine = useMyRoles();
+  // 다른 역할의 방: 읽기만 · 대화 대신 요청 (내 방이 아니면 넘겨주기 버튼도 숨김). 여러 역할을 맡으면 그 방 모두 내 방
+  const locked = !!room && mine !== undefined && !mine.includes(room);
   const scroller = useRef<HTMLDivElement>(null);
   const count = useRef(items.length);
 
@@ -395,7 +396,8 @@ export function EventRow({ item }: { item: EventItem }) {
 /** 방 제목 줄 "요청 보내기" 주소: 내 방이면 그 방에서 다른 역할에게, 다른 역할의 방이면 그 역할에게 (모달은 지금 방 위에) */
 export function useRequestHref(room: TeamRoleId) {
   const me = useMyRole();
-  return !me || me === room
+  const mine = useMyRoles();
+  return !me || mine?.includes(room)
     ? `/requests/new?room=${room}`
     : `/requests/new?room=${me}&to=${room}&on=${room}`;
 }

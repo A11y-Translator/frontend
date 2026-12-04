@@ -15,7 +15,7 @@
 //   · 새 프로젝트: 시작하기 화면(/start) · 진행 중인 프로젝트: 그 프로젝트의 추천 루트(/start/route, 피그마 "시작하기/map")
 //   (data/planStore 의 isStarted)
 // 프로젝트를 바꾸면 그 프로젝트의 첫 화면(메인보드 또는 시작하기)으로, "프로젝트 추가하기"는 새 프로젝트를 만들고 시작하기로
-import { myMember, useMyRole, useProject } from '@/data/projectStore'
+import { myMember, useMyRole, useMyRoles, useProject } from '@/data/projectStore'
 import { isMock } from '@/api/config'
 import { MemberRoleDialog } from './MemberRoleDialog'
 import * as Menu from '@radix-ui/react-dropdown-menu'
@@ -282,6 +282,7 @@ const TOOLS: { to: string; label: string; icon: ReactNode; end?: boolean; also?:
 export function Sidebar({ collapsed = false, onClose, width, animate = true, onToggleCollapse, ref }: SidebarProps) {
   const { tipProps, tip } = useNavTip(collapsed)
   const myRole = useMyRole()
+  const myRoles = useMyRoles()
   const drawer = !!onClose
   const location = useLocation()
   const toast = useToast()
@@ -527,7 +528,7 @@ export function Sidebar({ collapsed = false, onClose, width, animate = true, onT
                     {myRole ? (
                       <>
                         <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: roleInfo(myRole).color }} />
-                        <span className="shrink-0">{roleInfo(myRole).label}</span>
+                        <span className="shrink-0">{(myRoles ?? [myRole]).map((r) => roleInfo(r).label).join(' · ')}</span>
                       </>
                     ) : (
                       <span className="shrink-0">역할 없음</span>
