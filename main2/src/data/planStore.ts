@@ -50,6 +50,28 @@ export const DEFAULT_PLAN: Plan = {
   checkpoints: CHECKPOINTS.filter((c) => c.no > 0).map((c) => ({ id: `c${c.no}`, name: c.name })),
 }
 
+/** 고를 수 있는 가장 이른 마감 시각 — 지금보다 뒤의 10분 단위 (예: 14:03 → 14:10, 14:10 → 14:20) */
+export function earliestDeadline(now = new Date()) {
+  const d = new Date(now)
+  d.setSeconds(0, 0)
+  d.setMinutes(Math.floor(d.getMinutes() / 10) * 10 + 10)
+  return d
+}
+
+/** 새 원정의 기본 마감 — 지금부터 2주 뒤, 지금 시각(10분 단위로 올림). 고정 날짜가 아니라 열 때마다 지금 기준 */
+export function defaultDeadline(now = new Date()): Pick<Plan, 'date' | 'time'> {
+  const d = earliestDeadline(now)
+  d.setDate(d.getDate() + 14)
+  const p2 = (n: number) => String(n).padStart(2, '0')
+  return { date: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, time: `${p2(d.getHours())}:${p2(d.getMinutes())}` }
+}
+
+/** 마감 시각이 이미 지났는지 (날짜 · 시각이 이상해도 지난 것으로) */
+export function isDeadlinePast(p: Pick<Plan, 'date' | 'time'>, now = new Date()) {
+  const at = new Date(`${p.date}T${/^\d{2}:\d{2}$/.test(p.time) ? p.time : '00:00'}:00`)
+  return Number.isNaN(at.getTime()) || at.getTime() <= now.getTime()
+}
+
 /** 예시 기획안 파일 (처음 화면에 들어 있는 것) */
 export const DEFAULT_SOURCE: PlanSource = { type: 'file', name: PROJECT.planFile.name }
 
@@ -68,7 +90,8 @@ export function readLocalPlan(): Plan {
   const p = readJSON(spaceKey(PLAN_KEY)) as Partial<Plan> | null
   // 저장된 일정이 없으면: 예시 프로젝트는 진행 중, 그 밖(새 프로젝트)은 시작하기부터
   if (!p || !Array.isArray(p.roles) || !Array.isArray(p.checkpoints) || typeof p.date !== 'string')
-    return DEMO_SPACES.has(currentSpace()) ? DEFAULT_PLAN : { ...DEFAULT_PLAN, started: false }
+    // 새 프로젝트의 마감 기본값은 지금 기준 (예전엔 예시 날짜 그대로라 지난 날짜가 들어갔어요)
+    return DEMO_SPACES.has(currentSpace()) ? DEFAULT_PLAN : { ...DEFAULT_PLAN, ...defaultDeadline(), started: false }
   // 예전에 저장한 루트는 예시 기획안으로 만든 것으로 봄 (다시 만들면서 지워지지 않게)
   // 기본 역할 이름은 지금 이름으로 (예전에 '프론트' · '백' 으로 저장한 일정도 FE · BE 로 보이게)
   const roles = p.roles.map((r: PlanRole) => (r.role ? { ...r, label: ROLE[r.role].label } : r))

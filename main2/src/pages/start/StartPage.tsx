@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '@/api'
 import { errorMessage } from '@/api/http'
 import type { PlanFile, PlanSource } from '@/api/types'
-import { MAX_HOURS, deadlineInHours, deadlineText, isRouteFor, recommendRoute, updatePlan, usePlan, type PlanRole } from '@/data/planStore'
+import { MAX_HOURS, deadlineInHours, deadlineText, defaultDeadline, isDeadlinePast, isRouteFor, recommendRoute, updatePlan, usePlan, type PlanRole } from '@/data/planStore'
 import { GlassPanel, PageHeader, Segmented } from '@/ui'
 import { DeadlineFields } from './DeadlinePicker'
 import { useToast } from '@/ui/toast'
@@ -59,6 +59,12 @@ export function StartPage() {
   // 고른 파일 원본(올릴 때 씀)과 올린 결과. 예시 파일은 원본이 없어 이름만 보냄
   const rawFile = useRef<File | null>(null)
   const uploaded = useRef<PlanFile | null>(null)
+
+  // 마감이 이미 지났으면(어제 고른 값 · 예전 기본값) 지금 기준 기본값으로 다시 맞춰요 — 지난 시각은 고를 수도 없어요
+  useEffect(() => {
+    if (!isDeadlinePast(plan)) return
+    updatePlan(plan.unit === 'hour' ? deadlineInHours(plan.hours ?? 48) : defaultDeadline())
+  }, [plan])
 
   // 임시 주소는 다 쓰면 정리
   useEffect(() => () => void (file?.url && URL.revokeObjectURL(file.url)), [file?.url])

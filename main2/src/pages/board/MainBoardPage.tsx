@@ -44,6 +44,9 @@ export function MainBoardPage() {
   const cards = useRequests()
   const messages = useRoomMessages()
   const extraRoles = useTeamRoles().filter((r) => !r.base)
+  // 서버 모드: 역할마다 실제 팀원 수 (없으면 방 카드를 빈 방 안내로). 목업은 예시 팀원이 늘 있어요
+  const members = useProject().detail?.members
+  const people = (role: TeamRoleId) => (isMock || !members ? undefined : members.filter((m) => memberRole(m) === role).length)
 
   return (
     <Page>
@@ -58,7 +61,7 @@ export function MainBoardPage() {
       <div className="mt-4 grid flex-1 grid-cols-1 gap-4 @4xl:grid-cols-2 @4xl:grid-rows-[repeat(2,minmax(min-content,1fr))]">
         <FlowCard />
         {ROOM_ORDER.map((role) => (
-          <RoomCard key={role} card={liveRoomCard(role, space, cards, messages)} />
+          <RoomCard key={role} card={liveRoomCard(role, space, cards, messages)} people={people(role)} />
         ))}
       </div>
 
@@ -66,7 +69,7 @@ export function MainBoardPage() {
       {extraRoles.length > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-4 @4xl:grid-cols-2">
           {extraRoles.map((r) => (
-            <RoomCard key={r.id} card={liveRoomCard(r.id, space, cards, messages)} />
+            <RoomCard key={r.id} card={liveRoomCard(r.id, space, cards, messages)} people={people(r.id)} />
           ))}
         </div>
       )}
@@ -274,14 +277,44 @@ const AI_BOX: Record<RoleId, string> = {
   front: 'border-line bg-canvas text-ink',
 }
 
-function RoomCard({ card }: { card: LiveRoomCard }) {
+/** people = 이 역할의 팀원 수 (서버 모드에서만 · 목업은 undefined) */
+function RoomCard({ card, people }: { card: LiveRoomCard; people?: number }) {
   const soon = useSoon()
+  const [inviting, setInviting] = useState(false)
+  const isLeader = useProject().detail?.isLeader !== false
   // 보낼 자료 / 받을 자료: 아직 확인이 안 끝난 넘겨주기 카드 수 (기획안 §7-1)
   const open = useRequests().filter(isOpen)
   const send = open.filter((c) => c.fromRole === card.role).length
   const receive = open.filter((c) => c.toRole === card.role).length
   const role = roleInfo(card.role)
   const headingId = `board-room-${card.role}`
+  // 아직 아무도 없고 오간 것도 없는 방 → 진행 상황 대신 빈 방 안내 + 초대하기
+  const vacant = people === 0 && send === 0 && receive === 0 && !card.lastMessage && !card.latestLink
+
+  if (vacant)
+    return (
+      <section aria-labelledby={headingId} className={`${CARD} gap-4 px-6 py-[22px]`}>
+        <h2 id={headingId} className="leading-[1.35]">
+          <Link to={role.path} className="inline-flex items-end gap-1 rounded hover:underline">
+            <span className="text-lg font-semibold tracking-[-0.025em] text-ink">{role.label}</span>
+            <span aria-hidden className="text-xl font-medium text-muted">
+              ›
+            </span>
+            <span className="sr-only"> 방으로</span>
+          </Link>
+        </h2>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line px-4 py-8 text-center">
+          <p className="text-sm font-semibold text-ink">아직 {role.label} 팀원이 없어요</p>
+          <p className="text-[13px] text-muted">팀원이 들어오면 이 방의 진행 상황이 여기에 보여요.</p>
+          {isLeader && (
+            <button type="button" onClick={() => setInviting(true)} className="rounded-full border border-line bg-surface px-4 py-2 text-[13px] font-medium text-ink hover:bg-fill-3">
+              ＋ {role.label} 팀원 초대하기
+            </button>
+          )}
+        </div>
+        {inviting && <InviteDialog role={card.role} open onOpenChange={(o) => !o && setInviting(false)} />}
+      </section>
+    )
 
   return (
     <section aria-labelledby={headingId} className={`${CARD} gap-4 px-6 py-[22px]`}>
@@ -332,7 +365,7 @@ function RoomCard({ card }: { card: LiveRoomCard }) {
         </div>
       ) : (
         <div className="flex flex-col gap-[3px]">
-          <p className="text-[13px] font-semibold text-ink">작업 진행 상황</p>
+          <p className="text-[13px] font-semibold text-ink">마지막 메시지</p>
           <p className="text-sm leading-[1.35] text-muted">아직 방에 남긴 메시지가 없어요.</p>
         </div>
       )}

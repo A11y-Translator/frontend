@@ -6,7 +6,7 @@
 // 값은 planStore 에 저장돼서 메인보드 칩 · 추천 루트의 "정상" 날짜에도 그대로 쓰여요.
 import * as Popover from '@radix-ui/react-popover'
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { MAX_HOURS, deadlineInHours, deadlineText, leftText, toISODate, updatePlan, type Plan } from '@/data/planStore'
+import { MAX_HOURS, deadlineInHours, deadlineText, earliestDeadline, leftText, toISODate, updatePlan, type Plan } from '@/data/planStore'
 import iconCalendar from '@/assets/date/icon-calendar.svg'
 import iconChevronUp from '@/assets/date/icon-chevron-up.svg'
 import iconChevronDown from '@/assets/date/icon-chevron-down.svg'
@@ -39,6 +39,28 @@ const parseDate = (iso: string) => {
   return Number.isNaN(d.getTime()) ? startOfToday() : d
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
+
+/** 그 날짜에 고를 수 있는 가장 이른 시 · 분 — 가장 이른 마감일(보통 오늘)이면 지금 이후, 그 뒤 날짜는 00:00 */
+function minTimeOn(date: Date, earliest: Date) {
+  return sameDay(date, earliest) ? { h: earliest.getHours(), m: earliest.getMinutes() } : { h: 0, m: 0 }
+}
+/** 시 · 분이 그날 고를 수 있는 시각보다 이르면 가장 이른 시각으로 */
+function clampTime(hh: string, mm: string, min: { h: number; m: number }): [string, string] {
+  const h = Number(hh)
+  const m = Number(mm)
+  return h < min.h || (h === min.h && m < min.m) ? [pad2(min.h), pad2(min.m)] : [hh, mm]
+}
+/** 시 · 분 고르기 칸의 보기 (지난 시각은 못 고르게) */
+function timeOptions(hh: string, mm: string, min: { h: number; m: number }) {
+  const minutes = MINUTES.includes(mm) ? MINUTES : [...MINUTES, mm].sort()
+  return {
+    hours: HOURS.map((h) => ({ value: h, label: h, disabled: Number(h) < min.h })),
+    minutes: minutes.map((m) => ({ value: m, label: m, disabled: Number(hh) === min.h && Number(m) < min.m })),
+  }
+}
+
 /** 그 달 달력에 들어갈 날짜들 (앞뒤 달 포함 · 주 단위) */
 function monthGrid(year: number, month: number) {
   const first = new Date(year, month, 1)
@@ -54,12 +76,12 @@ const SELECT_WRAP = 'relative inline-flex h-9 items-center rounded-xl bg-canvas'
 const SELECT = 'h-9 cursor-pointer appearance-none rounded-xl bg-transparent pr-7 pl-3 text-[13px] font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus'
 
 /** 칩 모양 <select> (연도 · 월 · 시 · 분) */
-function ChipSelect({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+function ChipSelect({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string; disabled?: boolean }[]; onChange: (v: string) => void }) {
   return (
     <span className={SELECT_WRAP}>
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={SELECT}>
         {options.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value} value={o.value} disabled={o.disabled}>
             {o.label}
           </option>
         ))}
@@ -135,7 +157,13 @@ function HoursField({ plan, left, late }: { plan: Plan; left: string; late: bool
 
 function TimePopover({ plan }: { plan: Plan }) {
   const [hh = '18', mm = '00'] = plan.time.split(':')
-  const minuteOptions = MINUTES.includes(mm) ? MINUTES : [...MINUTES, mm].sort()
+  // 마감 날짜가 오늘이면 지금보다 이른 시각은 못 골라요
+  const min = minTimeOn(new Date(`${plan.date}T00:00:00`), earliestDeadline())
+  const opts = timeOptions(hh, mm, min)
+  const pick = (h: string, m: string) => {
+    const [h2, m2] = clampTime(h, m, min)
+    updatePlan({ time: `${h2}:${m2}` })
+  }
   return (
     <Popover.Root>
       <Popover.Trigger className={`${FIELD} bg-fill-2 hover:bg-fill-3 data-[state=open]:outline-[1.5px] data-[state=open]:outline-ink`} aria-label={`마감 시각 ${plan.time}, 바꾸기`}>
@@ -146,11 +174,11 @@ function TimePopover({ plan }: { plan: Plan }) {
       <Popover.Portal>
         <Popover.Content align="start" sideOffset={8} className="z-50 flex items-center gap-2 rounded-[20px] border border-line bg-surface p-3 shadow-[0_2px_6px_rgba(28,26,23,0.06),0_16px_40px_rgba(28,26,23,0.14)] outline-none">
           <span className="pr-1 text-[13px] font-medium text-muted">마감 시간</span>
-          <ChipSelect label="시" value={hh} options={HOURS.map((h) => ({ value: h, label: h }))} onChange={(h) => updatePlan({ time: `${h}:${mm}` })} />
+          <ChipSelect label="시" value={hh} options={opts.hours} onChange={(h) => pick(h, mm)} />
           <span aria-hidden className="text-[13px] font-semibold text-muted">
             :
           </span>
-          <ChipSelect label="분" value={mm} options={minuteOptions.map((m) => ({ value: m, label: m }))} onChange={(m) => updatePlan({ time: `${hh}:${m}` })} />
+          <ChipSelect label="분" value={mm} options={opts.minutes} onChange={(m) => pick(hh, m)} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -194,23 +222,38 @@ function DatePopover({ plan }: { plan: Plan }) {
 
 function Calendar({ plan, onDone }: { plan: Plan; onDone: () => void }) {
   const today = useMemo(startOfToday, [])
-  const [picked, setPicked] = useState(() => parseDate(plan.date))
+  // 고를 수 있는 가장 이른 마감 = 지금 이후 10분 단위. 그보다 이른 날짜 · 시각은 막아요
+  const earliest = useMemo(() => earliestDeadline(), [])
+  const firstDay = dayStart(earliest)
+  const [picked, setPicked] = useState(() => {
+    const d = parseDate(plan.date)
+    return d < firstDay ? firstDay : d
+  })
   const [view, setView] = useState(() => ({ y: picked.getFullYear(), m: picked.getMonth() }))
   const [hh0 = '18', mm0 = '00'] = plan.time.split(':')
-  const [hh, setHh] = useState(hh0)
-  const [mm, setMm] = useState(mm0)
+  const [init] = useState(() => clampTime(hh0, mm0, minTimeOn(picked, earliest)))
+  const [hh, setHh] = useState(init[0])
+  const [mm, setMm] = useState(init[1])
+  const min = minTimeOn(picked, earliest)
+  const opts = timeOptions(hh, mm, min)
+  const setTime = (h: string, m: string, on = picked) => {
+    const [h2, m2] = clampTime(h, m, minTimeOn(on, earliest))
+    setHh(h2)
+    setMm(m2)
+  }
   const gridRef = useRef<HTMLDivElement>(null)
   const days = monthGrid(view.y, view.m)
   const daysFromToday = Math.round((picked.getTime() - today.getTime()) / 86_400_000)
 
-  const years = Array.from({ length: 4 }, (_, i) => today.getFullYear() - 1 + i)
-  const minuteOptions = MINUTES.includes(mm) ? MINUTES : [...MINUTES, mm].sort()
+  const years = Array.from({ length: 4 }, (_, i) => firstDay.getFullYear() + i)
 
   const moveMonth = (delta: number) => setView((v) => ({ y: v.m + delta < 0 ? v.y - 1 : v.m + delta > 11 ? v.y + 1 : v.y, m: (v.m + delta + 12) % 12 }))
 
   /** 날짜로 포커스 옮기기 (다른 달이면 그 달로 넘김) */
-  const focusDay = (date: Date) => {
+  const focusDay = (target: Date) => {
+    const date = target < firstDay ? firstDay : target
     setPicked(date)
+    setTime(hh, mm, date)
     setView({ y: date.getFullYear(), m: date.getMonth() })
     requestAnimationFrame(() => gridRef.current?.querySelector<HTMLButtonElement>(`[data-day="${toISODate(date)}"]`)?.focus())
   }
@@ -227,7 +270,8 @@ function Calendar({ plan, onDone }: { plan: Plan; onDone: () => void }) {
   }
 
   const apply = (date = picked) => {
-    updatePlan({ date: toISODate(date), time: `${hh}:${mm}` })
+    const [h, m] = clampTime(hh, mm, minTimeOn(date, earliest))
+    updatePlan({ date: toISODate(date), time: `${h}:${m}` })
     onDone()
   }
 
@@ -267,7 +311,7 @@ function Calendar({ plan, onDone }: { plan: Plan; onDone: () => void }) {
                 const outside = date.getMonth() !== view.m
                 const on = sameDay(date, picked)
                 const red = date.getDay() === 0 || isHoliday(date)
-                const past = date < today
+                const past = date < firstDay
                 return (
                   <span key={date.toISOString()} role="gridcell" aria-selected={on} className="flex size-10 items-center justify-center">
                     <button
@@ -315,11 +359,11 @@ function Calendar({ plan, onDone }: { plan: Plan; onDone: () => void }) {
       <div className="flex items-center justify-between pt-2 pr-4 pb-3 pl-5">
         <span className="text-[13px] font-medium text-muted">마감 시간</span>
         <div className="flex items-center gap-2">
-          <ChipSelect label="마감 시" value={hh} options={HOURS.map((h) => ({ value: h, label: h }))} onChange={setHh} />
+          <ChipSelect label="마감 시" value={hh} options={opts.hours} onChange={(h) => setTime(h, mm)} />
           <span aria-hidden className="text-[13px] font-semibold text-muted">
             :
           </span>
-          <ChipSelect label="마감 분" value={mm} options={minuteOptions.map((m) => ({ value: m, label: m }))} onChange={setMm} />
+          <ChipSelect label="마감 분" value={mm} options={opts.minutes} onChange={(m) => setTime(hh, m)} />
         </div>
       </div>
 
@@ -327,7 +371,7 @@ function Calendar({ plan, onDone }: { plan: Plan; onDone: () => void }) {
 
       {/* 오늘 · 취소 · 적용 */}
       <div className="flex items-center justify-between py-3 pr-4 pl-5">
-        <button type="button" onClick={() => focusDay(today)} className="flex items-center gap-1.5 rounded-lg text-[13px] font-medium text-muted hover:text-ink">
+        <button type="button" onClick={() => focusDay(firstDay)} className="flex items-center gap-1.5 rounded-lg text-[13px] font-medium text-muted hover:text-ink">
           <img src={iconToday} alt="" width={16} height={16} />
           오늘
         </button>
