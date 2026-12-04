@@ -1,34 +1,33 @@
 // 서버 모드의 "예시 데이터" — 피그마에 그려진 예시 업무(넘겨주기 카드) · 방 대화 · 방 카드를 서버 값 위에 겹쳐 보여 줘요 (데모용)
-//  - DB 에는 넣지 않아요: 서버 API 로 넣으면 만든 사람 · 보낸 사람이 전부 넣은 사람(리더) 이름이 돼서 예시가 깨져요
+//  - 데모 계정 하나에만 보여요. 다른 계정은 프로젝트를 처음부터 만들어 써요
+//    (이메일을 코드에 그대로 두지 않으려고 이메일의 해시(FNV-1a)로 비교해요)
+//  - DB 에는 넣지 않아요: 서버 API 로 넣으면 만든 사람 · 보낸 사람이 전부 넣은 사람 이름이 돼서 예시가 깨져요
 //  - 예시 날짜(오늘 = 11/18)는 진짜 오늘 기준으로 옮겨요 → 마감 · 지연이 지금도 말이 돼요
 //  - 예시 카드에 한 일(수락 · 전달 …)은 이 브라우저에만 저장돼요
-//  - 내 메뉴 "예시 데이터 보기"로 켜고 꺼요 (처음엔 켜짐). 목업 모드는 원래대로(예시 스페이스에만)
+//  - 목업 모드는 원래대로(예시 스페이스에만)
 import { useSyncExternalStore } from "react";
 import { isMock } from "@/api/config";
-import { readJSON, writeJSON } from "@/api/storage";
+import { getSession, subscribeSession } from "./sessionStore";
 
-const KEY = "oreum:demo-data:v1";
+const DEMO_ACCOUNTS = new Set(["57690550"]);
 
-let on: boolean = !isMock && readJSON(KEY) !== false;
-const listeners = new Set<() => void>();
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => {
-    listeners.delete(l);
-  };
-};
-
-/** 서버 모드에서 예시 데이터를 보여 주는지 (목업 모드는 늘 false — 목업은 원래 예시를 따로 보여 줘요) */
-export const demoOn = () => on;
-export const useDemoOn = () => useSyncExternalStore(subscribe, demoOn);
-export const subscribeDemo = subscribe;
-
-export function setDemoOn(next: boolean) {
-  if (isMock) return;
-  on = next;
-  writeJSON(KEY, next);
-  listeners.forEach((l) => l());
+function fnv(text: string) {
+  let h = 0x811c9dc5;
+  for (const b of new TextEncoder().encode(text)) {
+    h ^= b;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16);
 }
+
+/** 서버 모드에서 예시 데이터를 보여 주는지 — 데모 계정으로 로그인했을 때만 (목업 모드는 늘 false — 목업은 원래 예시를 따로 보여 줘요) */
+export function demoOn() {
+  const email = getSession()?.user.email;
+  return !isMock && !!email && DEMO_ACCOUNTS.has(fnv(email.trim().toLowerCase()));
+}
+export const useDemoOn = () => useSyncExternalStore(subscribeSession, demoOn);
+/** 로그인 · 로그아웃으로 바뀔 때 */
+export const subscribeDemo = subscribeSession;
 
 /* ───────── 날짜 옮기기 ───────── */
 
