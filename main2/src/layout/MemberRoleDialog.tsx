@@ -103,9 +103,6 @@ export function MemberRoleDialog({
                     style={{ background: info.color }}
                   />
                   {info.label}
-                  {current.includes(r) && (
-                    <span className="text-[11px] opacity-70">(지금)</span>
-                  )}
                 </label>
               );
             })}
